@@ -1,1336 +1,352 @@
-let currentUser = null;
-let authToken = localStorage.getItem('mercy_token') || null;
-let activeRecording = null;
-let recordingInterval = null;
-let recordingStartTime = null;
-let caseCache = null;
+let user = null;
+let token = localStorage.getItem('mtm_token') || null;
+let selectedCrime = 'other';
 
+function getApiBase() {
+  const isNative = window.location.protocol === 'capacitor:';
+  if (!isNative) return '';
+  return localStorage.getItem('mercy_api_url') || 'http://10.0.2.2:4000';
+}
+
+function api(url, opts = {}) {
+  const base = getApiBase();
+  const fullUrl = base + url;
+  const h = opts.headers || {};
+  if (token) h['Authorization'] = 'Bearer ' + token;
+  if (!(opts.body instanceof FormData)) h['Content-Type'] = h['Content-Type'] || 'application/json';
+  return fetch(fullUrl, { ...opts, headers: h });
+}
+
+// ===== INIT =====
 document.addEventListener('DOMContentLoaded', () => {
-  initNavigation();
-  initMobileMenu();
-  initReportForm();
-  initEvidenceForm();
-  initAIForm();
-  initProfileForm();
+  document.getElementById('tab-login').onclick = () => { document.getElementById('login-form').classList.add('active'); document.getElementById('register-form').classList.remove('active'); document.getElementById('tab-login').classList.add('active'); document.getElementById('tab-register').classList.remove('active'); };
+  document.getElementById('tab-register').onclick = () => { document.getElementById('register-form').classList.add('active'); document.getElementById('login-form').classList.remove('active'); document.getElementById('tab-register').classList.add('active'); document.getElementById('tab-login').classList.remove('active'); };
+  document.getElementById('login-form').onsubmit = doLogin;
+  document.getElementById('register-form').onsubmit = doRegister;
+  document.getElementById('btn-logout').onclick = doLogout;
+  document.getElementById('hamburger').onclick = () => document.getElementById('sidebar').classList.toggle('open');
+  document.querySelectorAll('.sb-link').forEach(l => l.onclick = (e) => { e.preventDefault(); goTo(l.dataset.section); document.getElementById('sidebar').classList.remove('open'); });
+  document.getElementById('modal-bg').onclick = closeModal;
+  document.getElementById('modal-x').onclick = closeModal;
   checkAuth();
 });
 
-function apiCall(url, options = {}) {
-  const headers = options.headers || {};
-  if (authToken) {
-    headers['Authorization'] = `Bearer ${authToken}`;
-  }
-  if (!(options.body instanceof FormData)) {
-    headers['Content-Type'] = headers['Content-Type'] || 'application/json';
-  }
-
-  return fetch(url, { ...options, headers });
+function toast(msg, type = 'success') {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const d = document.createElement('div');
+  d.className = 'toast toast-' + type;
+  d.textContent = (type === 'success' ? '✓ ' : '✕ ') + msg;
+  document.getElementById('toasts').appendChild(d);
+  setTimeout(() => d.remove(), 3500);
 }
 
-function showToast(message, type = 'success') {
-  const existing = document.querySelector('.toast-notification');
-  if (existing) existing.remove();
+function fmtDate(d) { return d ? new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'N/A'; }
 
-  const toast = document.createElement('div');
-  toast.className = `toast-notification toast-${type}`;
-  toast.innerHTML = `
-    <span class="toast-icon">${type === 'success' ? '✓' : '✕'}</span>
-    <span class="toast-message">${message}</span>
-  `;
-  toast.style.cssText = `
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    z-index: 10000;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 20px;
-    border-radius: 8px;
-    color: #fff;
-    font-size: 14px;
-    font-weight: 500;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    animation: toastIn 0.3s ease-out;
-    background: ${type === 'success' ? '#22c55e' : '#ef4444'};
-  `;
+function show(id) { document.querySelectorAll('.sec').forEach(s => s.classList.add('hidden')); document.getElementById('sec-' + id).classList.remove('hidden'); document.querySelectorAll('.sb-link').forEach(l => l.classList.toggle('active', l.dataset.section === id)); }
+function hideAll() { document.querySelectorAll('.sec').forEach(s => s.classList.add('hidden')); }
 
-  document.body.appendChild(toast);
-
-  setTimeout(() => {
-    toast.style.animation = 'toastOut 0.3s ease-in forwards';
-    setTimeout(() => toast.remove(), 300);
-  }, 3000);
+// ===== AUTH =====
+async function checkAuth() {
+  if (!token) return showAuth();
+  try {
+    const r = await api('/api/auth/me');
+    if (!r.ok) throw 0;
+    const d = await r.json();
+    user = d.user;
+    showApp();
+  } catch { token = null; localStorage.removeItem('mtm_token'); showAuth(); }
 }
 
-function formatDate(date) {
-  if (!date) return 'N/A';
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+function showAuth() { document.getElementById('auth-section').classList.remove('hidden'); document.getElementById('app-container').classList.add('hidden'); }
+function showApp() {
+  document.getElementById('auth-section').classList.add('hidden');
+  document.getElementById('app-container').classList.remove('hidden');
+  document.querySelectorAll('.det-only').forEach(e => e.style.display = user.role === 'detective' ? '' : 'none');
+  goTo('dashboard');
 }
 
-function showSection(sectionId) {
-  document.querySelectorAll('.app-section').forEach(s => s.classList.add('hidden'));
-
-  const target = document.getElementById(sectionId);
-  if (target) target.classList.remove('hidden');
-
-  document.querySelectorAll('.nav-item').forEach(item => {
-    item.classList.remove('active');
-    if (item.dataset.section === sectionId) {
-      item.classList.add('active');
-    }
-  });
-
-  const loaders = {
-    dashboardSection: loadDashboard,
-    casesSection: loadMyCases,
-    aiSection: () => requireDetective(),
-    usersSection: () => { requireDetective(); loadUsers(); },
-    activitySection: loadActivity,
-    profileSection: loadProfile,
-    evidenceSection: loadCaseDropdown
-  };
-
-  if (loaders[sectionId]) loaders[sectionId]();
+async function doLogin(e) {
+  e.preventDefault();
+  const email = document.getElementById('login-email').value.trim();
+  const pw = document.getElementById('login-password').value;
+  try {
+    const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password: pw }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message || 'Login failed');
+    token = d.token; localStorage.setItem('mtm_token', token); user = d.user;
+    toast('Welcome back!'); showApp();
+  } catch (err) { toast(err.message, 'error'); }
 }
 
-function requireDetective() {
-  const detectiveElements = document.querySelectorAll('.detective-only');
-  const isDetective = currentUser && currentUser.role === 'detective';
-
-  detectiveElements.forEach(el => {
-    el.style.display = isDetective ? '' : 'none';
-  });
+async function doRegister(e) {
+  e.preventDefault();
+  const consent = document.getElementById('reg-consent').checked;
+  if (!consent) { toast('You must agree to the Privacy Policy to register', 'error'); return; }
+  const body = { fullName: v('reg-fullname'), email: v('reg-email'), phone: v('reg-phone'), emergencyContact: v('reg-emergency'), password: v('reg-password'), role: v('reg-role'), consent: true };
+  try {
+    const r = await api('/api/auth/register', { method: 'POST', body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message || 'Failed');
+    token = d.token; localStorage.setItem('mtm_token', token); user = d.user;
+    toast('Account created!'); showApp();
+  } catch (err) { toast(err.message, 'error'); }
 }
 
-function initNavigation() {
-  document.querySelectorAll('.nav-item').forEach(item => {
-    item.addEventListener('click', (e) => {
-      e.preventDefault();
-      const section = item.dataset.section;
-      if (section) showSection(section);
+function doLogout() { token = null; user = null; localStorage.removeItem('mtm_token'); showAuth(); }
+function v(id) { return document.getElementById(id).value.trim(); }
 
-      const sidebar = document.getElementById('sidebar');
-      const overlay = document.getElementById('sidebarOverlay');
-      if (sidebar) sidebar.classList.remove('open');
-      if (overlay) overlay.classList.add('hidden');
-    });
-  });
+// ===== NAVIGATION =====
+const CRIMES = { murder:'🔍',gangsterism:'⚔️',robbery:'💰',assault:'👊',domestic:'🏠',drug:'💊',corruption:'🏴',other:'📋',theft:'💰',burglary:'🏠',vandalism:'🔨',fraud:'📄',cybercrime:'💻' };
+
+function goTo(section) {
+  show(section);
+  const loaders = { dashboard: loadDashboard, report: loadReport, record: loadRecord, cases: loadCases, ai: loadAI, users: loadUsers, activity: loadActivity, profile: loadProfile };
+  if (loaders[section]) loaders[section]();
 }
 
-function initMobileMenu() {
-  const hamburger = document.getElementById('hamburgerBtn');
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('sidebarOverlay');
-
-  if (hamburger && sidebar) {
-    hamburger.addEventListener('click', () => {
-      sidebar.classList.toggle('open');
-      if (overlay) overlay.classList.toggle('hidden');
-    });
-  }
-
-  if (overlay) {
-    overlay.addEventListener('click', () => {
-      sidebar.classList.remove('open');
-      overlay.classList.add('hidden');
-    });
-  }
-}
-
-const CRIME_ICONS = {
-  murder: '🔍',
-  gangsterism: '⚔️',
-  robbery: '💰',
-  assault: '👊',
-  domestic: '🏠',
-  drug: '💊',
-  corruption: '🏴',
-  other: '📋'
-};
-
-function getCrimeIcon(type) {
-  return CRIME_ICONS[(type || '').toLowerCase()] || '📋';
-}
-
-function getStatusBadge(status) {
-  const colors = {
-    open: '#f59e0b',
-    investigating: '#3b82f6',
-    solved: '#22c55e',
-    closed: '#6b7280',
-    pending: '#8b5cf6'
-  };
-  const bg = colors[(status || '').toLowerCase()] || '#6b7280';
-  return `<span class="status-badge" style="background:${bg}">${status || 'Unknown'}</span>`;
-}
-
-function getPriorityBadge(priority) {
-  const colors = {
-    low: '#22c55e',
-    medium: '#f59e0b',
-    high: '#ef4444',
-    critical: '#dc2626'
-  };
-  const bg = colors[(priority || '').toLowerCase()] || '#6b7280';
-  return `<span class="priority-badge" style="background:${bg}">${priority || 'N/A'}</span>`;
-}
-
+// ===== DASHBOARD =====
 async function loadDashboard() {
-  if (!currentUser) return;
-
-  const container = document.getElementById('dashboardContent');
-  if (!container) return;
-
-  container.innerHTML = '<div class="loading-spinner">Loading dashboard...</div>';
-
+  const el = document.getElementById('sec-dashboard');
+  const isDet = user.role === 'detective';
   try {
-    const endpoint = currentUser.role === 'detective' ? '/api/dashboard/detective' : '/api/dashboard/citizen';
-    const res = await apiCall(endpoint);
-    if (!res.ok) throw new Error('Failed to load dashboard');
-    const data = await res.json();
-
-    if (currentUser.role === 'detective') {
-      renderDetectiveDashboard(container, data);
+    const r = await api(isDet ? '/api/dashboard/detective' : '/api/dashboard/citizen');
+    const d = await r.json();
+    let html = '<h2 style="font-family:Oswald;margin-bottom:1.5rem">Dashboard</h2><div class="stats-grid">';
+    if (isDet) {
+      html += statCard('Total Cases', d.totalCases || 0, 'var(--blue)') + statCard('Open', d.openCases || 0, 'var(--red)') + statCard('Investigating', d.investigatingCases || 0, 'var(--yellow)') + statCard('Solved', d.solvedCases || 0, 'var(--green)') + statCard('Users', d.totalUsers || 0, 'var(--purple)') + statCard('Evidence', d.totalEvidence || 0, '#f97316');
     } else {
-      renderCitizenDashboard(container, data);
+      html += statCard('My Cases', d.myCases || 0, 'var(--blue)') + statCard('Open', d.openCases || 0, 'var(--red)') + statCard('Evidence', d.evidenceCount || 0, 'var(--green)');
     }
-  } catch (err) {
-    container.innerHTML = `<div class="error-state">Failed to load dashboard: ${err.message}</div>`;
-  }
+    html += '</div><div class="card"><h3>Recent Activity</h3>';
+    if (d.recentActivity && d.recentActivity.length) {
+      html += '<div class="timeline">' + d.recentActivity.map(a => '<div class="tl-item"><div class="tl-dot"></div><div class="tl-content"><p>' + a.action + '</p><span class="tl-time">' + fmtDate(a.timestamp) + '</span></div></div>').join('') + '</div>';
+    } else { html += '<div class="empty">No recent activity</div>'; }
+    html += '</div>';
+    el.innerHTML = html;
+  } catch { el.innerHTML = '<div class="empty">Failed to load dashboard</div>'; }
 }
 
-function renderCitizenDashboard(container, data) {
-  container.innerHTML = `
-    <div class="dashboard-header">
-      <h2>Welcome back, ${currentUser.name}</h2>
-      <p class="dashboard-subtitle">Report crimes, track cases, and help keep your community safe.</p>
-    </div>
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon">📋</div>
-        <div class="stat-value">${data.totalCases || 0}</div>
-        <div class="stat-label">My Reports</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔍</div>
-        <div class="stat-value">${data.openCases || 0}</div>
-        <div class="stat-label">Open Cases</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">✅</div>
-        <div class="stat-value">${data.solvedCases || 0}</div>
-        <div class="stat-label">Solved</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">📎</div>
-        <div class="stat-value">${data.totalEvidence || 0}</div>
-        <div class="stat-label">Evidence Submitted</div>
-      </div>
-    </div>
-    ${data.recentCases && data.recentCases.length > 0 ? `
-    <div class="dashboard-section">
-      <h3>Recent Cases</h3>
-      <div class="recent-cases-list">
-        ${data.recentCases.map(c => `
-          <div class="recent-case-item" onclick="showSection('casesSection')">
-            <span class="case-crime-icon">${getCrimeIcon(c.crimeType)}</span>
-            <div class="case-info">
-              <strong>${escapeHTML(c.title)}</strong>
-              <span class="case-date">${formatDate(c.createdAt)}</span>
-            </div>
-            ${getStatusBadge(c.status)}
-          </div>
-        `).join('')}
-      </div>
-    </div>
-    ` : ''}
-  `;
-}
+function statCard(label, val, color) { return '<div class="stat-card" style="border-left-color:' + color + '"><div class="stat-val" style="color:' + color + '">' + val + '</div><div class="stat-lbl">' + label + '</div></div>'; }
 
-function renderDetectiveDashboard(container, data) {
-  const totalCases = data.totalCases || 0;
-  const breakdown = data.statusBreakdown || {};
-  const priorities = data.priorityBreakdown || {};
-  const maxPriority = Math.max(...Object.values(priorities), 1);
-
-  container.innerHTML = `
-    <div class="dashboard-header">
-      <h2>Detective Dashboard</h2>
-      <p class="dashboard-subtitle">Investigate cases and manage evidence for ${currentUser.name}</p>
-    </div>
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon">📋</div>
-        <div class="stat-value">${totalCases}</div>
-        <div class="stat-label">Total Cases</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔍</div>
-        <div class="stat-value">${breakdown.investigating || 0}</div>
-        <div class="stat-label">Investigating</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">✅</div>
-        <div class="stat-value">${breakdown.solved || 0}</div>
-        <div class="stat-label">Solved</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">⏳</div>
-        <div class="stat-value">${breakdown.open || 0}</div>
-        <div class="stat-label">Pending Action</div>
-      </div>
-    </div>
-    <div class="dashboard-row">
-      <div class="dashboard-section half">
-        <h3>Case Status Breakdown</h3>
-        <div class="status-breakdown">
-          ${Object.entries(breakdown).map(([status, count]) => `
-            <div class="breakdown-row">
-              <span class="breakdown-label">${status}</span>
-              <div class="breakdown-bar-container">
-                <div class="breakdown-bar" style="width:${totalCases > 0 ? (count / totalCases * 100) : 0}%;background:${getStatusBarColor(status)}"></div>
-              </div>
-              <span class="breakdown-count">${count}</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-      <div class="dashboard-section half">
-        <h3>Priority Distribution</h3>
-        <div class="priority-chart">
-          ${Object.entries(priorities).map(([priority, count]) => `
-            <div class="chart-bar-wrapper">
-              <div class="chart-bar" style="height:${maxPriority > 0 ? (count / maxPriority * 100) : 0}%;background:${getPriorityBarColor(priority)}">
-                <span class="chart-bar-value">${count}</span>
-              </div>
-              <span class="chart-bar-label">${priority}</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    </div>
-    ${data.recentCases && data.recentCases.length > 0 ? `
-    <div class="dashboard-section">
-      <h3>Recent Cases Needing Attention</h3>
-      <div class="recent-cases-list">
-        ${data.recentCases.map(c => `
-          <div class="recent-case-item" onclick="showSection('casesSection')">
-            <span class="case-crime-icon">${getCrimeIcon(c.crimeType)}</span>
-            <div class="case-info">
-              <strong>${escapeHTML(c.title)}</strong>
-              <span class="case-date">${formatDate(c.createdAt)}</span>
-            </div>
-            ${getStatusBadge(c.status)}
-          </div>
-        `).join('')}
-      </div>
-    </div>
-    ` : ''}
-  `;
-}
-
-function getStatusBarColor(status) {
-  const colors = { open: '#f59e0b', investigating: '#3b82f6', solved: '#22c55e', closed: '#6b7280', pending: '#8b5cf6' };
-  return colors[(status || '').toLowerCase()] || '#6b7280';
-}
-
-function getPriorityBarColor(priority) {
-  const colors = { low: '#22c55e', medium: '#f59e0b', high: '#ef4444', critical: '#dc2626' };
-  return colors[(priority || '').toLowerCase()] || '#6b7280';
-}
-
-function initReportForm() {
-  const form = document.getElementById('reportCaseForm');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
+// ===== REPORT CRIME =====
+function loadReport() {
+  const el = document.getElementById('sec-report');
+  el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">Report a Crime</h2>' +
+    '<div class="crime-grid">' + Object.entries(CRIMES).map(([k, v]) => '<div class="crime-btn" data-type="' + k + '">' + v + ' ' + k + '</div>').join('') + '</div>' +
+    '<div class="card"><form id="rpt-form">' +
+    '<div class="fg"><label>Title</label><input type="text" id="rpt-title" required placeholder="Brief incident title"></div>' +
+    '<div class="fg"><label>Description</label><textarea id="rpt-desc" required placeholder="Describe what happened..."></textarea></div>' +
+    '<div class="fg"><label>Location</label><input type="text" id="rpt-loc" required placeholder="e.g. 123 Main St, Cape Town"></div>' +
+    '<div class="fg"><label>Priority</label><div class="priority-row"><label><input type="radio" name="rpt-pri" value="low"><span> Low</span></label><label><input type="radio" name="rpt-pri" value="medium" checked><span> Medium</span></label><label><input type="radio" name="rpt-pri" value="high"><span> High</span></label><label><input type="radio" name="rpt-pri" value="critical"><span> Critical</span></label></div></div>' +
+    '<div class="fg"><label>GPS</label><div class="gps-row"><button type="button" class="btn btn-secondary btn-sm" id="rpt-gps">Capture Location</button><span class="gps-display" id="rpt-gps-txt">Not captured</span></div></div>' +
+    '<button type="submit" class="btn btn-primary">Submit Report</button></form></div>';
+  el.querySelectorAll('.crime-btn').forEach(b => b.onclick = () => { el.querySelectorAll('.crime-btn').forEach(x => x.classList.remove('selected')); b.classList.add('selected'); selectedCrime = b.dataset.type; });
+  document.getElementById('rpt-gps').onclick = () => captureGPS('rpt-gps-txt');
+  document.getElementById('rpt-form').onsubmit = async (e) => {
     e.preventDefault();
-    await submitCase();
-  });
+    try {
+      const r = await api('/api/cases', { method: 'POST', body: JSON.stringify({ title: v('rpt-title'), description: v('rpt-desc'), crimeType: selectedCrime, location: v('rpt-loc'), priority: document.querySelector('input[name="rpt-pri"]:checked')?.value || 'medium' }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.message); toast('Report submitted!'); goTo('report');
+    } catch (err) { toast(err.message, 'error'); }
+  };
 }
 
-function getGPSLocation() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error('Geolocation is not supported by your browser'));
-      return;
-    }
-
-    const statusEl = document.getElementById('gpsStatus');
-    if (statusEl) statusEl.textContent = 'Acquiring location...';
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        const latEl = document.getElementById('caseLatitude');
-        const lngEl = document.getElementById('caseLongitude');
-        if (latEl) latEl.value = latitude.toFixed(6);
-        if (lngEl) lngEl.value = longitude.toFixed(6);
-        if (statusEl) statusEl.textContent = `Location acquired: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-        resolve({ latitude, longitude });
-      },
-      (error) => {
-        let msg = 'Unable to retrieve location';
-        switch (error.code) {
-          case error.PERMISSION_DENIED:
-            msg = 'Location permission denied. Please enable location access.';
-            break;
-          case error.POSITION_UNAVAILABLE:
-            msg = 'Location information unavailable.';
-            break;
-          case error.TIMEOUT:
-            msg = 'Location request timed out.';
-            break;
-        }
-        if (statusEl) statusEl.textContent = msg;
-        reject(new Error(msg));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-    );
-  });
+function captureGPS(spanId) {
+  navigator.geolocation.getCurrentPosition(p => { document.getElementById(spanId).textContent = 'Lat: ' + p.coords.latitude.toFixed(6) + ', Lng: ' + p.coords.longitude.toFixed(6); document.getElementById(spanId).dataset.lat = p.coords.latitude; document.getElementById(spanId).dataset.lng = p.coords.longitude; toast('Location captured'); }, () => toast('Location denied', 'error'));
 }
 
-async function submitCase() {
-  const title = document.getElementById('caseTitle')?.value.trim();
-  const description = document.getElementById('caseDescription')?.value.trim();
-  const crimeType = document.getElementById('caseCrimeType')?.value;
-  const priority = document.getElementById('casePriority')?.value;
-  const location = document.getElementById('caseLocation')?.value.trim();
-  const latitude = document.getElementById('caseLatitude')?.value;
-  const longitude = document.getElementById('caseLongitude')?.value;
+// ===== EVIDENCE =====
+let stream = null, recorder = null, chunks = [], recType = null, recTimer = null, recStart = 0;
 
-  if (!title || !description || !crimeType || !priority) {
-    showToast('Please fill in all required fields', 'error');
-    return;
-  }
+function loadRecord() {
+  const el = document.getElementById('sec-record');
+  el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">Record Evidence</h2><div class="card">' +
+    '<div class="fg"><label>Case</label><select id="ev-case"><option value="">Select a case...</option></select></div>' +
+    '<div class="rec-area"><div class="rec-box"><label>Video</label><video id="ev-video" autoplay muted playsinline style="min-height:140px"></video><br><br><button type="button" class="btn btn-secondary btn-sm" id="btn-vid">Start Video</button></div>' +
+    '<div class="rec-box"><label>Audio</label><audio id="ev-audio" controls style="min-height:60px"></audio><br><br><button type="button" class="btn btn-secondary btn-sm" id="btn-aud">Start Audio</button></div></div>' +
+    '<div class="rec-controls"><span class="rec-timer" id="ev-timer" style="display:none">00:00</span><span class="rec-dot" id="ev-dot" style="display:none"></span><button type="button" class="btn btn-danger btn-sm" id="btn-stop" style="display:none">Stop</button></div>' +
+    '<div class="evidence-actions"><label class="btn btn-secondary btn-sm"><input type="file" id="ev-photo" accept="image/*" capture="environment" hidden> 📷 Photo</label><label class="btn btn-secondary btn-sm"><input type="file" id="ev-doc" accept=".pdf,.doc,.docx,.txt" hidden> 📄 Document</label></div>' +
+    '<div class="fg"><label>Description</label><textarea id="ev-desc" placeholder="Describe the evidence..."></textarea></div>' +
+    '<div class="fg"><label>Tags</label><input type="text" id="ev-tags" placeholder="suspect, vehicle, night (comma separated)"></div>' +
+    '<div class="fg"><label>GPS</label><div class="gps-row"><button type="button" class="btn btn-secondary btn-sm" id="ev-gps">Capture</button><span class="gps-display" id="ev-gps-txt">Not captured</span></div></div>' +
+    '<button type="button" class="btn btn-primary" id="btn-sub-ev">Submit Evidence</button></div>';
+  loadCaseSelect();
+  document.getElementById('btn-vid').onclick = () => startRec('video');
+  document.getElementById('btn-aud').onclick = () => startRec('audio');
+  document.getElementById('btn-stop').onclick = stopRec;
+  document.getElementById('ev-gps').onclick = () => captureGPS('ev-gps-txt');
+  document.getElementById('ev-photo').onchange = (e) => uploadFile(e.target.files[0], 'photo');
+  document.getElementById('ev-doc').onchange = (e) => uploadFile(e.target.files[0], 'document');
+  document.getElementById('btn-sub-ev').onclick = submitEvidence;
+}
 
-  const submitBtn = document.getElementById('submitCaseBtn');
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Submitting...';
-  }
+async function loadCaseSelect() {
+  try { const r = await api('/api/cases'); const c = await r.json(); const s = document.getElementById('ev-case'); c.forEach(cs => { const o = document.createElement('option'); o.value = cs.id; o.textContent = cs.title + ' (' + cs.status + ')'; s.appendChild(o); }); } catch {}
+}
 
+async function startRec(type) {
   try {
-    const res = await apiCall('/api/cases', {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        description,
-        crimeType,
-        priority,
-        location: location || '',
-        latitude: latitude ? parseFloat(latitude) : undefined,
-        longitude: longitude ? parseFloat(longitude) : undefined
-      })
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.message || 'Failed to submit case');
-    }
-
-    showToast('Case reported successfully! Law enforcement will be notified.', 'success');
-    document.getElementById('reportCaseForm')?.reset();
-    const gpsStatus = document.getElementById('gpsStatus');
-    if (gpsStatus) gpsStatus.textContent = '';
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Submit Report';
-    }
-  }
+    stream = await navigator.mediaDevices.getUserMedia(type === 'video' ? { video: true, audio: true } : { audio: true });
+    if (type === 'video') { document.getElementById('ev-video').srcObject = stream; } else { document.getElementById('ev-audio').srcObject = stream; }
+    chunks = []; recType = type;
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+    recorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); };
+    recorder.start();
+    document.getElementById('btn-stop').style.display = '';
+    document.getElementById('ev-timer').style.display = '';
+    document.getElementById('ev-dot').style.display = '';
+    recStart = Date.now();
+    recTimer = setInterval(() => { const s = Math.floor((Date.now() - recStart) / 1000); document.getElementById('ev-timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+  } catch { toast('Microphone/camera access denied', 'error'); }
 }
 
-function initEvidenceForm() {
-  const form = document.getElementById('evidenceForm');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    await submitEvidence();
-  });
-
-  const videoPreview = document.getElementById('videoPreview');
-  const audioPreview = document.getElementById('audioPreview');
-  if (videoPreview) videoPreview.onloadedmetadata = () => videoPreview.play();
-  if (audioPreview) audioPreview.onloadedmetadata = () => audioPreview.play();
-}
-
-let mediaChunks = [];
-let mediaRecorder = null;
-let currentStream = null;
-
-async function startVideoRecording() {
-  try {
-    currentStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    const preview = document.getElementById('videoPreview');
-    if (preview) {
-      preview.srcObject = currentStream;
-      preview.style.display = 'block';
-    }
-    mediaChunks = [];
-    mediaRecorder = new MediaRecorder(currentStream, { mimeType: getSupportedMimeType('video') });
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) mediaChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(mediaChunks, { type: mediaRecorder.mimeType });
-      attachBlobToForm(blob, 'video');
-    };
-
-    mediaRecorder.start();
-    activeRecording = 'video';
-    startRecordingTimer();
-    updateRecordingUI(true, 'Recording Video');
-    showToast('Video recording started', 'success');
-  } catch (err) {
-    showToast('Could not access camera/microphone: ' + err.message, 'error');
-  }
-}
-
-async function startAudioRecording() {
-  try {
-    currentStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const preview = document.getElementById('audioPreview');
-    if (preview) {
-      preview.srcObject = currentStream;
-      preview.style.display = 'block';
-    }
-    mediaChunks = [];
-    mediaRecorder = new MediaRecorder(currentStream, { mimeType: getSupportedMimeType('audio') });
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) mediaChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(mediaChunks, { type: mediaRecorder.mimeType });
-      attachBlobToForm(blob, 'audio');
-    };
-
-    mediaRecorder.start();
-    activeRecording = 'audio';
-    startRecordingTimer();
-    updateRecordingUI(true, 'Recording Audio');
-    showToast('Audio recording started', 'success');
-  } catch (err) {
-    showToast('Could not access microphone: ' + err.message, 'error');
-  }
-}
-
-function stopRecording() {
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.stop();
-  }
-
-  if (currentStream) {
-    currentStream.getTracks().forEach(track => track.stop());
-    currentStream = null;
-  }
-
-  const videoPreview = document.getElementById('videoPreview');
-  const audioPreview = document.getElementById('audioPreview');
-  if (videoPreview) { videoPreview.srcObject = null; videoPreview.style.display = 'none'; }
-  if (audioPreview) { audioPreview.srcObject = null; audioPreview.style.display = 'none'; }
-
-  activeRecording = null;
-  stopRecordingTimer();
-  updateRecordingUI(false, 'Recording Stopped');
-  showToast('Recording saved', 'success');
-}
-
-function attachBlobToForm(blob, type) {
-  const file = new File([blob], `recording_${Date.now()}.${type === 'video' ? 'webm' : 'webm'}`, { type: blob.type });
-  const fileInput = document.getElementById('evidenceFile');
-  if (fileInput) {
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    fileInput.files = dt.files;
-    const label = document.getElementById('evidenceFileLabel');
-    if (label) label.textContent = `Recording: ${file.name}`;
-  }
-}
-
-function getSupportedMimeType(baseType) {
-  const types = baseType === 'video'
-    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
-    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp3', 'audio/wav'];
-
-  for (const type of types) {
-    if (MediaRecorder.isTypeSupported(type)) return type;
-  }
-  return '';
-}
-
-function startRecordingTimer() {
-  recordingStartTime = Date.now();
-  const timerEl = document.getElementById('recordingTimer');
-  const dotEl = document.getElementById('recordingDot');
-
-  if (dotEl) dotEl.classList.add('recording-active');
-
-  recordingInterval = setInterval(() => {
-    const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
-    const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
-    const secs = String(elapsed % 60).padStart(2, '0');
-    if (timerEl) timerEl.textContent = `${mins}:${secs}`;
-  }, 1000);
-}
-
-function stopRecordingTimer() {
-  clearInterval(recordingInterval);
-  recordingInterval = null;
-  const timerEl = document.getElementById('recordingTimer');
-  const dotEl = document.getElementById('recordingDot');
-  if (timerEl) timerEl.textContent = '00:00';
-  if (dotEl) dotEl.classList.remove('recording-active');
-}
-
-function updateRecordingUI(isRecording, text) {
-  const statusEl = document.getElementById('recordingStatus');
-  if (statusEl) statusEl.textContent = text;
-
-  const startVidBtn = document.getElementById('startVideoBtn');
-  const startAudBtn = document.getElementById('startAudioBtn');
-  const stopBtn = document.getElementById('stopRecordingBtn');
-
-  if (startVidBtn) startVidBtn.disabled = isRecording;
-  if (startAudBtn) startAudBtn.disabled = isRecording;
-  if (stopBtn) stopBtn.disabled = !isRecording;
+function stopRec() {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  clearInterval(recTimer);
+  document.getElementById('btn-stop').style.display = 'none';
+  document.getElementById('ev-timer').style.display = 'none';
+  document.getElementById('ev-dot').style.display = 'none';
 }
 
 async function submitEvidence() {
-  const caseId = document.getElementById('evidenceCaseId')?.value;
-  const description = document.getElementById('evidenceDescription')?.value.trim();
-  const tags = document.getElementById('evidenceTags')?.value.trim();
-  const fileInput = document.getElementById('evidenceFile');
-  const locationName = document.getElementById('evidenceLocationName')?.value.trim();
+  const caseId = document.getElementById('ev-case').value;
+  if (!caseId) { toast('Select a case', 'error'); return; }
+  const fd = new FormData();
+  fd.append('caseId', caseId); fd.append('description', v('ev-desc')); fd.append('tags', v('ev-tags'));
+  const gps = document.getElementById('ev-gps-txt');
+  if (gps.dataset.lat) { fd.append('latitude', gps.dataset.lat); fd.append('longitude', gps.dataset.lng); }
+  if (chunks.length) { fd.append('file', new Blob(chunks, { type: recType === 'video' ? 'video/webm' : 'audio/webm' }), recType + '.webm'); fd.append('type', recType); }
+  try { const r = await api('/api/evidence', { method: 'POST', body: fd }); const d = await r.json(); if (!r.ok) throw new Error(d.message); toast('Evidence submitted!'); chunks = []; recType = null; } catch (err) { toast(err.message, 'error'); }
+}
 
-  if (!caseId) {
-    showToast('Please select a case', 'error');
-    return;
-  }
-  if (!description) {
-    showToast('Please provide a description', 'error');
-    return;
-  }
+async function uploadFile(file, type) {
+  const caseId = document.getElementById('ev-case').value;
+  if (!caseId) { toast('Select a case first', 'error'); return; }
+  const fd = new FormData(); fd.append('file', file); fd.append('caseId', caseId); fd.append('type', type); fd.append('description', v('ev-desc')); fd.append('tags', v('ev-tags'));
+  try { const r = await api('/api/evidence', { method: 'POST', body: fd }); const d = await r.json(); if (!r.ok) throw new Error(d.message); toast('Uploaded!'); } catch (err) { toast(err.message, 'error'); }
+}
 
-  const formData = new FormData();
-  formData.append('caseId', caseId);
-  formData.append('description', description);
-  if (tags) formData.append('tags', tags);
-  if (locationName) formData.append('locationName', locationName);
-
+// ===== CASES =====
+async function loadCases() {
+  const el = document.getElementById('sec-cases');
   try {
-    const coords = await getGPSLocation().catch(() => ({ latitude: null, longitude: null }));
-    if (coords.latitude !== null) formData.append('latitude', coords.latitude);
-    if (coords.longitude !== null) formData.append('longitude', coords.longitude);
-  } catch (_) {}
+    const r = await api('/api/cases'); const cases = await r.json();
+    el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">My Cases</h2><div class="filter-bar"><button class="filter-btn active" data-f="all">All</button><button class="filter-btn" data-f="open">Open</button><button class="filter-btn" data-f="investigating">Investigating</button><button class="filter-btn" data-f="solved">Solved</button><button class="filter-btn" data-f="closed">Closed</button></div><div id="cases-list"></div>';
+    function render(list) { document.getElementById('cases-list').innerHTML = list.length ? list.map(c => '<div class="case-card"><div class="case-head"><span class="case-icon">' + (CRIMES[c.crimeType] || '📋') + '</span><div class="case-info"><h4>' + c.title + '</h4><small>' + c.crimeType + ' • ' + fmtDate(c.createdAt) + '</small></div><div><span class="badge badge-' + c.status + '">' + c.status + '</span> <span class="priority-dot priority-' + c.priority + '"></span></div></div><p class="case-desc">' + (c.description || '').substring(0, 200) + '</p><div class="case-actions"><button class="btn btn-secondary btn-sm" onclick="viewCase(\'' + c.id + '\')">Evidence</button>' + (user.role === 'detective' ? '<select class="status-select" onchange="updateCase(\'' + c.id + '\',this.value)"><option value="open"' + (c.status === 'open' ? ' selected' : '') + '>Open</option><option value="investigating"' + (c.status === 'investigating' ? ' selected' : '') + '>Investigating</option><option value="solved"' + (c.status === 'solved' ? ' selected' : '') + '>Solved</option><option value="closed"' + (c.status === 'closed' ? ' selected' : '') + '>Closed</option></select>' : '') + '</div></div>').join('') : '<div class="empty">No cases found</div>'; }
+    render(cases);
+    el.querySelectorAll('.filter-btn').forEach(b => b.onclick = () => { el.querySelectorAll('.filter-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); const f = b.dataset.f; render(f === 'all' ? cases : cases.filter(c => c.status === f)); });
+  } catch { el.innerHTML = '<div class="empty">Failed to load cases</div>'; }
+}
 
-  if (fileInput && fileInput.files.length > 0) {
-    formData.append('file', fileInput.files[0]);
-  }
-
-  const submitBtn = document.getElementById('submitEvidenceBtn');
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Uploading...';
-  }
-
+async function viewCase(id) {
   try {
-    const res = await apiCall('/api/evidence', {
-      method: 'POST',
-      body: formData
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.message || 'Failed to submit evidence');
-    }
-
-    showToast('Evidence submitted successfully!', 'success');
-    document.getElementById('evidenceForm')?.reset();
-    const fileLabel = document.getElementById('evidenceFileLabel');
-    if (fileLabel) fileLabel.textContent = 'Choose file or record media';
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Submit Evidence';
-    }
-  }
+    const r = await api('/api/cases/' + id); const d = await r.json(); const c = d.case; const ev = d.evidence || [];
+    const el = document.getElementById('sec-cases');
+    el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">' + (CRIMES[c.crimeType] || '📋') + ' ' + c.title + '</h2><button class="btn btn-secondary btn-sm" onclick="loadCases()" style="margin-bottom:1rem">← Back</button><div class="card"><p>' + c.description + '</p><br><span class="badge badge-' + c.status + '">' + c.status + '</span></div><div class="card"><h3>Evidence (' + ev.length + ')</h3>' + (ev.length ? '<div class="ev-grid">' + ev.map(e => '<div class="ev-card" onclick=\'viewEvidence(' + JSON.stringify(e) + ')\'><div class="ev-icon">' + (e.type === 'video' ? '🎬' : e.type === 'audio' ? '🎙️' : e.type === 'photo' ? '📷' : '📄') + '</div><p>' + (e.description || 'No description') + '</p><small>' + fmtDate(e.createdAt) + '</small></div>').join('') + '</div>' : '<div class="empty">No evidence yet</div>') + '</div>';
+  } catch { toast('Failed to load case', 'error'); }
 }
 
-async function loadCaseDropdown() {
-  const select = document.getElementById('evidenceCaseId');
-  if (!select) return;
+function viewEvidence(e) {
+  let media = '';
+  if (e.type === 'video' && e.fileUrl) media = '<video src="' + e.fileUrl + '" controls style="width:100%;border-radius:8px"></video>';
+  else if (e.type === 'audio' && e.fileUrl) media = '<audio src="' + e.fileUrl + '" controls style="width:100%"></audio>';
+  else if (e.type === 'photo' && e.fileUrl) media = '<img src="' + e.fileUrl + '" style="width:100%;border-radius:8px">';
+  else media = '<div class="empty">No media</div>';
+  document.getElementById('modal-body').innerHTML = media + '<div style="margin-top:1rem"><p><strong>Description:</strong> ' + (e.description || 'N/A') + '</p><p><strong>Date:</strong> ' + fmtDate(e.createdAt) + '</p><p><strong>Tags:</strong> ' + (e.tags || 'None') + '</p></div>';
+  document.getElementById('modal').classList.remove('hidden');
+}
 
+async function updateCase(id, status) {
+  try { await api('/api/cases/' + id, { method: 'PUT', body: JSON.stringify({ status }) }); toast('Updated'); } catch { toast('Failed', 'error'); }
+}
+
+function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+// ===== AI =====
+function loadAI() {
+  const el = document.getElementById('sec-ai');
+  el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">AI Investigator</h2><div class="card">' +
+    '<div class="fg"><label>Search</label><input type="text" id="ai-q" placeholder="Search cases, evidence, suspects..."></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><div class="fg"><label>Crime Type</label><select id="ai-crime"><option value="">All</option>' + Object.keys(CRIMES).map(k => '<option value="' + k + '">' + k + '</option>').join('') + '</select></div><div class="fg"><label>Status</label><select id="ai-stat"><option value="">All</option><option value="open">Open</option><option value="investigating">Investigating</option><option value="solved">Solved</option></select></div><div class="fg"><label>Date From</label><input type="date" id="ai-from"></div><div class="fg"><label>Date To</label><input type="date" id="ai-to"></div></div>' +
+    '<div class="fg"><label>Location</label><input type="text" id="ai-loc" placeholder="Filter by location"></div>' +
+    '<div class="fg"><label>Keywords</label><input type="text" id="ai-keys" placeholder="blue car, mask, 10pm"></div>' +
+    '<button class="btn btn-primary" id="btn-ai">🔍 Search</button></div><div id="ai-results"></div>';
+  document.getElementById('btn-ai').onclick = doAISearch;
+}
+
+async function doAISearch() {
+  const el = document.getElementById('ai-results');
+  el.innerHTML = '<div style="text-align:center;padding:2rem"><div class="spinner"></div></div>';
   try {
-    const res = await apiCall('/api/cases');
-    if (!res.ok) throw new Error('Failed to load cases');
-    const data = await res.json();
-    const cases = data.cases || data || [];
-
-    select.innerHTML = '<option value="">Select a case...</option>';
-    cases.forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = c._id || c.id;
-      opt.textContent = `${getCrimeIcon(c.crimeType)} ${c.title} (${c.status})`;
-      select.appendChild(opt);
-    });
-  } catch (err) {
-    select.innerHTML = '<option value="">Failed to load cases</option>';
-  }
+    const r = await api('/api/ai/search', { method: 'POST', body: JSON.stringify({ query: v('ai-q'), crimeType: v('ai-crime'), dateFrom: v('ai-from'), dateTo: v('ai-to'), status: v('ai-stat'), location: v('ai-loc'), keywords: v('ai-keys') }) });
+    const d = await r.json();
+    if (!d.results || !d.results.length) { el.innerHTML = '<div class="empty">No results found</div>'; return; }
+    el.innerHTML = d.results.map(r => {
+      const conf = r.confidence || 0; const col = conf > 70 ? 'var(--green)' : conf > 40 ? 'var(--yellow)' : 'var(--red)';
+      return '<div class="ai-result"><h4>' + (CRIMES[r.crimeType] || '📋') + ' ' + r.title + '</h4><div class="confidence-bar"><div class="confidence-fill" style="width:' + conf + '%;background:' + col + '"></div></div><small>' + conf + '% match</small><p class="ai-reason">' + (r.reasoning || '') + '</p><span class="badge badge-' + r.status + '">' + r.status + '</span>' + (r.crossReferenced?.length ? '<div class="cross-ref"><h5>Cross-Referenced</h5>' + r.crossReferenced.map(c => '<div class="cross-item">' + c.title + ' — ' + c.matchReason + '</div>').join('') + '</div>' : '') + '</div>';
+    }).join('');
+  } catch (err) { el.innerHTML = '<div class="empty">Search failed: ' + err.message + '</div>'; }
 }
 
-function showEvidencePreview(evidence) {
-  const modal = document.getElementById('evidenceModal');
-  if (!modal) return;
-
-  const body = modal.querySelector('.modal-body') || modal;
-  let content = '';
-
-  if (evidence.fileUrl || evidence.url) {
-    const url = evidence.fileUrl || evidence.url;
-    if (evidence.fileType === 'video' || url.match(/\.(mp4|webm|ogg)$/i)) {
-      content = `<video controls class="evidence-preview-media" src="${url}"></video>`;
-    } else if (evidence.fileType === 'audio' || url.match(/\.(mp3|wav|ogg|m4a)$/i)) {
-      content = `<audio controls class="evidence-preview-media" src="${url}"></audio>`;
-    } else if (evidence.fileType === 'image' || url.match(/\.(jpg|jpeg|png|gif|webp)$/i)) {
-      content = `<img src="${url}" class="evidence-preview-media" alt="Evidence" />`;
-    } else {
-      content = `<a href="${url}" target="_blank" class="evidence-download-link">Download File</a>`;
-    }
-  }
-
-  content += `
-    <div class="evidence-details">
-      <p><strong>Description:</strong> ${escapeHTML(evidence.description || 'No description')}</p>
-      ${evidence.tags ? `<p><strong>Tags:</strong> ${escapeHTML(evidence.tags)}</p>` : ''}
-      ${evidence.locationName ? `<p><strong>Location:</strong> ${escapeHTML(evidence.locationName)}</p>` : ''}
-      <p><strong>Submitted:</strong> ${formatDate(evidence.createdAt)}</p>
-    </div>
-  `;
-
-  const contentEl = body.querySelector('.modal-content') || body;
-  contentEl.innerHTML = content;
-  modal.classList.remove('hidden');
-  modal.classList.add('modal-open');
-}
-
-function closeModal(modalId) {
-  const modal = document.getElementById(modalId || 'evidenceModal');
-  if (modal) {
-    modal.classList.add('hidden');
-    modal.classList.remove('modal-open');
-    const video = modal.querySelector('video');
-    const audio = modal.querySelector('audio');
-    if (video) video.pause();
-    if (audio) audio.pause();
-  }
-}
-
-async function loadMyCases() {
-  const container = document.getElementById('casesContent');
-  if (!container) return;
-
-  container.innerHTML = '<div class="loading-spinner">Loading cases...</div>';
-
-  try {
-    const res = await apiCall('/api/cases');
-    if (!res.ok) throw new Error('Failed to load cases');
-    const data = await res.json();
-    const cases = data.cases || data || [];
-    caseCache = cases;
-    renderCasesList(cases);
-  } catch (err) {
-    container.innerHTML = `<div class="error-state">Failed to load cases: ${err.message}</div>`;
-  }
-}
-
-function renderCasesList(cases) {
-  const container = document.getElementById('casesContent');
-  if (!container) return;
-
-  if (!cases || cases.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <span class="empty-icon">📋</span>
-        <h3>No Cases Found</h3>
-        <p>You haven't reported any cases yet. Start by reporting a crime.</p>
-        <button class="btn btn-primary" onclick="showSection('reportSection')">Report a Crime</button>
-      </div>
-    `;
-    return;
-  }
-
-  container.innerHTML = `
-    <div class="cases-grid">
-      ${cases.map(c => `
-        <div class="case-card" onclick="expandCase('${c._id || c.id}')">
-          <div class="case-card-header">
-            <span class="case-type-icon">${getCrimeIcon(c.crimeType)}</span>
-            <div class="case-card-badges">
-              ${getStatusBadge(c.status)}
-              ${getPriorityBadge(c.priority)}
-            </div>
-          </div>
-          <h3 class="case-card-title">${escapeHTML(c.title)}</h3>
-          <p class="case-card-desc">${escapeHTML((c.description || '').substring(0, 120))}${(c.description || '').length > 120 ? '...' : ''}</p>
-          <div class="case-card-footer">
-            <span class="case-card-date">${formatDate(c.createdAt)}</span>
-            <span class="case-card-type">${c.crimeType || 'Other'}</span>
-          </div>
-        </div>
-      `).join('')}
-    </div>
-  `;
-}
-
-async function expandCase(caseId) {
-  const modal = document.getElementById('caseDetailModal');
-  if (!modal) return;
-
-  modal.classList.remove('hidden');
-  modal.classList.add('modal-open');
-  const content = modal.querySelector('.modal-content') || modal;
-  content.innerHTML = '<div class="loading-spinner">Loading case details...</div>';
-
-  try {
-    const res = await apiCall(`/api/cases/${caseId}`);
-    if (!res.ok) throw new Error('Failed to load case');
-    const data = await res.json();
-    const c = data.case || data;
-
-    let evidenceHTML = '';
-    const evidenceList = c.evidence || c.evidenceItems || [];
-    if (evidenceList.length > 0) {
-      evidenceHTML = `
-        <div class="case-evidence-section">
-          <h4>Evidence (${evidenceList.length})</h4>
-          <div class="evidence-grid">
-            ${evidenceList.map(ev => `
-              <div class="evidence-item" onclick='showEvidencePreview(${JSON.stringify(ev).replace(/'/g, "&#39;")})'>
-                <span class="evidence-icon">${getEvidenceIcon(ev.fileType)}</span>
-                <span class="evidence-desc">${escapeHTML((ev.description || '').substring(0, 50))}</span>
-                <span class="evidence-date">${formatDate(ev.createdAt)}</span>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    let detectiveActions = '';
-    if (currentUser && currentUser.role === 'detective') {
-      detectiveActions = `
-        <div class="detective-actions">
-          <h4>Update Case Status</h4>
-          <div class="status-update-form">
-            <select id="caseStatusSelect">
-              <option value="open" ${c.status === 'open' ? 'selected' : ''}>Open</option>
-              <option value="investigating" ${c.status === 'investigating' ? 'selected' : ''}>Investigating</option>
-              <option value="solved" ${c.status === 'solved' ? 'selected' : ''}>Solved</option>
-              <option value="closed" ${c.status === 'closed' ? 'selected' : ''}>Closed</option>
-            </select>
-            <button class="btn btn-primary" onclick="updateCaseStatus('${c._id || c.id}')">Update Status</button>
-          </div>
-          <h4>Assign Detective</h4>
-          <div class="assign-form">
-            <select id="detectiveSelect"></select>
-            <button class="btn btn-secondary" onclick="assignDetective('${c._id || c.id}')">Assign</button>
-          </div>
-        </div>
-      `;
-    }
-
-    content.innerHTML = `
-      <div class="case-detail">
-        <div class="case-detail-header">
-          <span class="case-type-icon large">${getCrimeIcon(c.crimeType)}</span>
-          <div>
-            <h2>${escapeHTML(c.title)}</h2>
-            <div class="case-badges">
-              ${getStatusBadge(c.status)}
-              ${getPriorityBadge(c.priority)}
-              <span class="case-type-tag">${c.crimeType || 'Other'}</span>
-            </div>
-          </div>
-        </div>
-        <div class="case-detail-body">
-          <p class="case-description">${escapeHTML(c.description || '')}</p>
-          ${c.location ? `<p class="case-location"><strong>Location:</strong> ${escapeHTML(c.location)}</p>` : ''}
-          ${c.latitude && c.longitude ? `<p class="case-coords"><strong>Coordinates:</strong> ${c.latitude}, ${c.longitude}</p>` : ''}
-          <p class="case-reporter"><strong>Reported by:</strong> ${escapeHTML(c.reporter?.name || c.reportedBy?.name || 'Anonymous')}</p>
-          <p class="case-date"><strong>Date reported:</strong> ${formatDate(c.createdAt)}</p>
-          ${c.assignedDetective ? `<p class="case-detective"><strong>Assigned to:</strong> ${escapeHTML(c.assignedDetective.name || 'Unassigned')}</p>` : ''}
-        </div>
-        ${evidenceHTML}
-        ${detectiveActions}
-      </div>
-      <button class="modal-close-btn" onclick="closeModal('caseDetailModal')">✕</button>
-    `;
-
-    if (currentUser && currentUser.role === 'detective') {
-      loadDetectiveDropdown();
-    }
-  } catch (err) {
-    content.innerHTML = `<div class="error-state">Failed to load case: ${err.message}</div>`;
-  }
-}
-
-function getEvidenceIcon(fileType) {
-  const icons = {
-    video: '🎬',
-    audio: '🎵',
-    image: '🖼️',
-    document: '📄'
-  };
-  return icons[(fileType || '').toLowerCase()] || '📎';
-}
-
-async function loadDetectiveDropdown() {
-  const select = document.getElementById('detectiveSelect');
-  if (!select) return;
-
-  try {
-    const res = await apiCall('/api/users/registered');
-    if (!res.ok) throw new Error('Failed to load detectives');
-    const data = await res.json();
-    const users = data.users || data || [];
-    const detectives = users.filter(u => u.role === 'detective');
-
-    select.innerHTML = '<option value="">Select detective...</option>';
-    detectives.forEach(d => {
-      const opt = document.createElement('option');
-      opt.value = d._id || d.id;
-      opt.textContent = d.name;
-      select.appendChild(opt);
-    });
-  } catch (_) {}
-}
-
-async function updateCaseStatus(caseId) {
-  const status = document.getElementById('caseStatusSelect')?.value;
-  if (!status) {
-    showToast('Please select a status', 'error');
-    return;
-  }
-
-  try {
-    const res = await apiCall(`/api/cases/${caseId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status })
-    });
-
-    if (!res.ok) throw new Error('Failed to update status');
-    showToast('Case status updated', 'success');
-    closeModal('caseDetailModal');
-    loadMyCases();
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-}
-
-async function assignDetective(caseId) {
-  const detectiveId = document.getElementById('detectiveSelect')?.value;
-  if (!detectiveId) {
-    showToast('Please select a detective', 'error');
-    return;
-  }
-
-  try {
-    const res = await apiCall(`/api/cases/${caseId}/assign`, {
-      method: 'POST',
-      body: JSON.stringify({ detectiveId })
-    });
-
-    if (!res.ok) throw new Error('Failed to assign detective');
-    showToast('Detective assigned successfully', 'success');
-    closeModal('caseDetailModal');
-    loadMyCases();
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-}
-
-function initAIForm() {
-  const form = document.getElementById('aiSearchForm');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    await aiSearch();
-  });
-}
-
-async function aiSearch() {
-  const container = document.getElementById('aiResults');
-  if (!container) return;
-
-  const query = document.getElementById('aiQuery')?.value.trim();
-  const crimeType = document.getElementById('aiCrimeType')?.value;
-  const dateFrom = document.getElementById('aiDateFrom')?.value;
-  const dateTo = document.getElementById('aiDateTo')?.value;
-  const status = document.getElementById('aiStatus')?.value;
-  const location = document.getElementById('aiLocation')?.value.trim();
-  const keywords = document.getElementById('aiKeywords')?.value.trim();
-
-  if (!query) {
-    showToast('Please enter a search query', 'error');
-    return;
-  }
-
-  container.innerHTML = '<div class="loading-spinner">AI is investigating...</div>';
-
-  const searchBtn = document.getElementById('aiSearchBtn');
-  if (searchBtn) {
-    searchBtn.disabled = true;
-    searchBtn.textContent = 'Searching...';
-  }
-
-  try {
-    const res = await apiCall('/api/ai/search', {
-      method: 'POST',
-      body: JSON.stringify({ query, crimeType, dateFrom, dateTo, status, location, keywords })
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.message || 'AI search failed');
-    }
-
-    const data = await res.json();
-    renderAIResults(data.results || data);
-  } catch (err) {
-    container.innerHTML = `<div class="error-state">AI Search failed: ${err.message}</div>`;
-  } finally {
-    if (searchBtn) {
-      searchBtn.disabled = false;
-      searchBtn.textContent = 'Search';
-    }
-  }
-}
-
-function renderAIResults(results) {
-  const container = document.getElementById('aiResults');
-  if (!container) return;
-
-  if (!results || results.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <span class="empty-icon">🔍</span>
-        <h3>No Results Found</h3>
-        <p>The AI investigator found no matching cases for your query.</p>
-      </div>
-    `;
-    return;
-  }
-
-  container.innerHTML = results.map((result, idx) => {
-    const relevance = result.relevance || result.score || 0;
-    const relevanceColor = relevance >= 80 ? '#22c55e' : relevance >= 50 ? '#f59e0b' : '#ef4444';
-    const c = result.case || result;
-
-    const matchedEvidence = result.matchedEvidence || result.evidence || [];
-    const crossReferenced = result.crossReferenced || result.crossReferences || [];
-    const timeline = result.timeline || [];
-
-    return `
-      <div class="ai-result-card">
-        <div class="ai-result-header">
-          <span class="case-crime-icon">${getCrimeIcon(c.crimeType)}</span>
-          <div class="ai-result-title-block">
-            <h3>${escapeHTML(c.title || 'Untitled')}</h3>
-            <div class="ai-result-badges">
-              ${getStatusBadge(c.status)}
-              ${getPriorityBadge(c.priority)}
-            </div>
-          </div>
-          <div class="relevance-score" style="border-color:${relevanceColor}">
-            <div class="relevance-bar" style="width:${relevance}%;background:${relevanceColor}"></div>
-            <span class="relevance-text">${relevance}% match</span>
-          </div>
-        </div>
-
-        ${result.reasoning ? `
-        <div class="ai-reasoning">
-          <strong>AI Analysis:</strong>
-          <p>${escapeHTML(result.reasoning)}</p>
-        </div>
-        ` : ''}
-
-        ${matchedEvidence.length > 0 ? `
-        <div class="ai-matched-evidence">
-          <h4>Matched Evidence (${matchedEvidence.length})</h4>
-          <div class="evidence-grid">
-            ${matchedEvidence.map(ev => `
-              <div class="evidence-item" onclick='showEvidencePreview(${JSON.stringify(ev).replace(/'/g, "&#39;")})'>
-                <span class="evidence-icon">${getEvidenceIcon(ev.fileType)}</span>
-                <span class="evidence-desc">${escapeHTML(ev.description || '')}</span>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-        ` : ''}
-
-        ${crossReferenced.length > 0 ? `
-        <div class="ai-cross-references">
-          <h4>Cross-Referenced Cases (${crossReferenced.length})</h4>
-          <div class="cross-ref-list">
-            ${crossReferenced.map(cr => `
-              <div class="cross-ref-item">
-                <span class="case-crime-icon small">${getCrimeIcon(cr.crimeType)}</span>
-                <div class="cross-ref-info">
-                  <strong>${escapeHTML(cr.title || '')}</strong>
-                  ${getStatusBadge(cr.status)}
-                </div>
-                ${cr.relevance ? `<span class="cross-ref-score">${cr.relevance}%</span>` : ''}
-              </div>
-            `).join('')}
-          </div>
-        </div>
-        ` : ''}
-
-        ${timeline.length > 0 ? `
-        <div class="ai-timeline">
-          <h4>Timeline</h4>
-          <div class="vertical-timeline">
-            ${timeline.map(t => `
-              <div class="timeline-item">
-                <div class="timeline-dot" style="background:${getStatusBarColor(t.status || '')}"></div>
-                <div class="timeline-content">
-                  <span class="timeline-date">${formatDate(t.date || t.createdAt)}</span>
-                  <p class="timeline-text">${escapeHTML(t.description || t.event || '')}</p>
-                  ${t.status ? getStatusBadge(t.status) : ''}
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-        ` : ''}
-      </div>
-    `;
-  }).join('');
-}
-
+// ===== USERS =====
 async function loadUsers() {
-  const container = document.getElementById('usersContent');
-  if (!container) return;
-
-  container.innerHTML = '<div class="loading-spinner">Loading users...</div>';
-
+  const el = document.getElementById('sec-users');
   try {
-    const res = await apiCall('/api/users/registered');
-    if (!res.ok) throw new Error('Failed to load users');
-    const data = await res.json();
-    const users = data.users || data || [];
-    renderUsersTable(users);
-  } catch (err) {
-    container.innerHTML = `<div class="error-state">Failed to load users: ${err.message}</div>`;
-  }
+    const r = await api('/api/users/registered'); const users = await r.json();
+    el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">Registered Users</h2><div class="fg"><input type="text" id="usr-q" placeholder="Search users..."></div><div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Joined</th></tr></thead><tbody id="usr-tbody"></tbody></table></div>';
+    function render(list) { document.getElementById('usr-tbody').innerHTML = list.map(u => '<tr><td>' + u.fullName + '</td><td>' + u.email + '</td><td>' + u.phone + '</td><td><span class="badge badge-' + u.role + '">' + u.role + '</span></td><td>' + fmtDate(u.createdAt) + '</td></tr>').join(''); }
+    render(users);
+    document.getElementById('usr-q').oninput = (e) => { const q = e.target.value.toLowerCase(); render(users.filter(u => (u.fullName + u.email + u.phone).toLowerCase().includes(q))); };
+  } catch { el.innerHTML = '<div class="empty">Failed to load users</div>'; }
 }
 
-function renderUsersTable(users) {
-  const container = document.getElementById('usersContent');
-  if (!container) return;
-
-  container.innerHTML = `
-    <div class="users-controls">
-      <input type="text" id="userSearchInput" class="search-input" placeholder="Search by name, email, or role..." oninput="filterUsers()" />
-    </div>
-    <div class="table-responsive">
-      <table class="users-table" id="usersTable">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Phone</th>
-            <th>Role</th>
-            <th>Joined</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${users.map(u => `
-            <tr class="user-row" data-search="${escapeHTML((u.name + ' ' + u.email + ' ' + u.role).toLowerCase())}">
-              <td>${escapeHTML(u.name || '')}</td>
-              <td>${escapeHTML(u.email || '')}</td>
-              <td>${escapeHTML(u.phone || 'N/A')}</td>
-              <td>${u.role === 'detective' ? '<span class="role-badge detective">Detective</span>' : '<span class="role-badge citizen">Citizen</span>'}</td>
-              <td>${formatDate(u.createdAt)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
-
-function filterUsers() {
-  const query = document.getElementById('userSearchInput')?.value.toLowerCase() || '';
-  const rows = document.querySelectorAll('.user-row');
-  rows.forEach(row => {
-    const search = row.dataset.search || '';
-    row.style.display = search.includes(query) ? '' : 'none';
-  });
-}
-
+// ===== ACTIVITY =====
 async function loadActivity() {
-  const container = document.getElementById('activityContent');
-  if (!container) return;
-
-  container.innerHTML = '<div class="loading-spinner">Loading activity log...</div>';
-
+  const el = document.getElementById('sec-activity');
   try {
-    const res = await apiCall('/api/activity');
-    if (!res.ok) throw new Error('Failed to load activity');
-    const data = await res.json();
-    const logs = data.activities || data.logs || data || [];
-    renderActivityLog(logs);
-  } catch (err) {
-    container.innerHTML = `<div class="error-state">Failed to load activity: ${err.message}</div>`;
-  }
+    const r = await api('/api/activity'); const logs = await r.json();
+    el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">Activity Log</h2>' + (logs.length ? '<div class="timeline">' + logs.map(l => '<div class="tl-item"><div class="tl-dot"></div><div class="tl-content"><p>' + l.action + '</p><span class="tl-time">' + fmtDate(l.timestamp) + '</span></div></div>').join('') + '</div>' : '<div class="empty">No activity</div>');
+  } catch { el.innerHTML = '<div class="empty">Failed to load</div>'; }
 }
 
-function renderActivityLog(logs) {
-  const container = document.getElementById('activityContent');
-  if (!container) return;
+// ===== PROFILE =====
+function loadProfile() {
+  if (!user) return;
+  const el = document.getElementById('sec-profile');
+  el.innerHTML = '<h2 style="font-family:Oswald;margin-bottom:1rem">Profile</h2><div class="card profile-header"><div class="profile-avatar">' + (user.fullName || '?').charAt(0).toUpperCase() + '</div><h3>' + (user.fullName || '') + '</h3><p style="color:var(--txt2)">' + user.email + '</p><br><span class="badge badge-' + user.role + '">' + user.role + '</span></div><div style="background:rgba(233,69,96,0.1);border:1px solid rgba(233,69,96,0.3);border-radius:8px;padding:0.6rem;margin-bottom:1rem;font-size:0.8rem;color:var(--txt2);text-align:center"><strong style="color:var(--red)">Community Platform</strong> — Not affiliated with SAPS or any government agency</div><div class="card"><h3>Edit Profile</h3><form id="prof-form"><div class="fg"><label>Name</label><input type="text" id="pf-name" value="' + (user.fullName || '') + '"></div><div class="fg"><label>Phone</label><input type="tel" id="pf-phone" value="' + (user.phone || '') + '"></div><div class="fg"><label>Emergency Contact</label><input type="text" id="pf-emg" value="' + (user.emergencyContact || '') + '"></div><button type="submit" class="btn btn-primary">Save</button></form></div><div class="card" style="border:1px solid rgba(233,69,96,0.3)"><h3 style="color:var(--red)">Your Data Rights (POPIA)</h3><p style="color:var(--txt2);font-size:0.9rem;line-height:1.6;margin-bottom:1rem">Under the Protection of Personal Information Act, you have the right to access and delete your data.</p><button class="btn btn-secondary" id="btn-export-data" style="margin-right:0.5rem">📥 Export My Data</button><button class="btn btn-danger" id="btn-delete-account">🗑 Delete My Account</button></div>';
+  document.getElementById('prof-form').onsubmit = async (e) => { e.preventDefault(); try { await api('/api/auth/me', { method: 'PUT', body: JSON.stringify({ fullName: v('pf-name'), phone: v('pf-phone'), emergencyContact: v('pf-emg') }) }); toast('Profile updated'); } catch { toast('Failed', 'error'); } };
+  document.getElementById('btn-export-data').onclick = exportData;
+  document.getElementById('btn-delete-account').onclick = requestDeleteAccount;
+}
 
-  if (!logs || logs.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <span class="empty-icon">📝</span>
-        <h3>No Activity Yet</h3>
-        <p>Your activity log will appear here as you interact with the system.</p>
-      </div>
-    `;
-    return;
-  }
+async function exportData() {
+  try {
+    const r = await api('/api/auth/export-data');
+    if (!r.ok) throw new Error('Export failed');
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'mercy-data-export.json'; a.click();
+    URL.revokeObjectURL(url);
+    toast('Data exported successfully');
+  } catch (err) { toast(err.message, 'error'); }
+}
 
-  const activityIcons = {
-    case_created: '📋',
-    case_updated: '✏️',
-    case_solved: '✅',
-    case_assigned: '👤',
-    evidence_added: '📎',
-    evidence_submitted: '📎',
-    user_registered: '🆕',
-    status_change: '🔄',
-    login: '🔑',
-    logout: '🚪',
-    search: '🔍',
-    default: '📌'
+function requestDeleteAccount() {
+  document.getElementById('modal-body').innerHTML = '<h3 style="color:var(--red);font-family:Oswald;margin-bottom:1rem">⚠️ Delete Account</h3><p style="color:var(--txt2);margin-bottom:1rem">This will <strong style="color:var(--red)">permanently delete</strong> all your data including:</p><ul style="color:var(--txt2);font-size:0.9rem;padding-left:1.5rem;margin-bottom:1.5rem"><li>Your profile and personal information</li><li>All cases you reported</li><li>All evidence you uploaded (files will be deleted)</li><li>All activity history</li></ul><p style="color:var(--txt2);margin-bottom:1rem">This action cannot be undone.</p><div class="fg"><label style="color:var(--txt)">Enter your password to confirm</label><input type="password" id="del-password" required placeholder="Your password"></div><button class="btn btn-danger" id="btn-confirm-delete" style="width:100%">Permanently Delete My Account</button>';
+  document.getElementById('modal').classList.remove('hidden');
+  document.getElementById('btn-confirm-delete').onclick = async () => {
+    const pw = document.getElementById('del-password').value;
+    if (!pw) { toast('Password is required', 'error'); return; }
+    try {
+      const r = await api('/api/auth/delete-account', { method: 'DELETE', body: JSON.stringify({ password: pw }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Failed');
+      toast('Account deleted permanently');
+      token = null; user = null; localStorage.removeItem('mtm_token');
+      closeModal(); showAuth();
+    } catch (err) { toast(err.message, 'error'); }
   };
-
-  container.innerHTML = `
-    <div class="activity-timeline">
-      ${logs.map(log => {
-        const action = (log.action || log.type || 'default').toLowerCase();
-        const icon = activityIcons[action] || activityIcons.default;
-        return `
-          <div class="activity-item">
-            <div class="activity-icon">${icon}</div>
-            <div class="activity-content">
-              <p class="activity-text">${escapeHTML(log.message || log.description || action)}</p>
-              <span class="activity-time">${formatDate(log.createdAt || log.timestamp)}</span>
-              ${log.user ? `<span class="activity-user">by ${escapeHTML(log.user.name || log.user)}</span>` : ''}
-            </div>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
-}
-
-async function loadProfile() {
-  const container = document.getElementById('profileContent');
-  if (!container) return;
-
-  if (!currentUser) {
-    container.innerHTML = '<div class="error-state">Not authenticated</div>';
-    return;
-  }
-
-  container.innerHTML = `
-    <div class="profile-card">
-      <div class="profile-header">
-        <div class="profile-avatar">${(currentUser.name || 'U').charAt(0).toUpperCase()}</div>
-        <h2>${escapeHTML(currentUser.name || '')}</h2>
-        <span class="role-badge ${currentUser.role}">${currentUser.role === 'detective' ? 'Detective' : 'Citizen'}</span>
-      </div>
-      <form id="profileForm" class="profile-form">
-        <div class="form-group">
-          <label for="profileName">Name</label>
-          <input type="text" id="profileName" value="${escapeHTML(currentUser.name || '')}" />
-        </div>
-        <div class="form-group">
-          <label for="profileEmail">Email</label>
-          <input type="email" id="profileEmail" value="${escapeHTML(currentUser.email || '')}" readonly />
-        </div>
-        <div class="form-group">
-          <label for="profilePhone">Phone</label>
-          <input type="tel" id="profilePhone" value="${escapeHTML(currentUser.phone || '')}" />
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Save Changes</button>
-        </div>
-      </form>
-    </div>
-  `;
-
-  document.getElementById('profileForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    await updateProfile();
-  });
-}
-
-async function updateProfile() {
-  const name = document.getElementById('profileName')?.value.trim();
-  const phone = document.getElementById('profilePhone')?.value.trim();
-
-  if (!name) {
-    showToast('Name is required', 'error');
-    return;
-  }
-
-  try {
-    const res = await apiCall('/api/auth/me', {
-      method: 'PUT',
-      body: JSON.stringify({ name, phone })
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.message || 'Failed to update profile');
-    }
-
-    const data = await res.json();
-    if (data.user) currentUser = { ...currentUser, ...data.user };
-    else currentUser = { ...currentUser, name, phone };
-
-    showToast('Profile updated successfully', 'success');
-    loadProfile();
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-}
-
-function escapeHTML(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }

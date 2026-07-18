@@ -1,443 +1,166 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mercy the Movie | Crime Prevention &amp; Investigation Platform</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50 5 L90 20 V50 C90 75 70 95 50 98 C30 95 10 75 10 50 V20 Z' fill='%231a1a2e' stroke='%23e94560' stroke-width='4'/><path d='M40 50 L48 58 L62 42' fill='none' stroke='%23e94560' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MERCY | Mobile Evidence Recording &amp; Crime Yielding</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50 5 L90 20 V50 C90 75 70 95 50 98 C30 95 10 75 10 50 V20 Z' fill='%231a1a2e' stroke='%23e94560' stroke-width='4'/><path d='M40 50 L48 58 L62 42' fill='none' stroke='%23e94560' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
 <body>
 
-    <!-- Auth Section -->
-    <section id="auth-section">
-        <div class="auth-container">
-            <div class="auth-logo">
-                <svg width="64" height="64" viewBox="0 0 100 100"><path d="M50 5 L90 20 V50 C90 75 70 95 50 98 C30 95 10 75 10 50 V20 Z" fill="#1a1a2e" stroke="#e94560" stroke-width="4"/><path d="M40 50 L48 58 L62 42" fill="none" stroke="#e94560" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <h1>MERCY</h1>
-                <p>Crime Prevention &amp; Investigation Platform</p>
-            </div>
-
-            <form id="login-form" class="auth-form">
-                <h2>Sign In</h2>
-                <div class="form-group">
-                    <label for="login-email">Email</label>
-                    <input type="email" id="login-email" name="email" required placeholder="Enter your email">
-                </div>
-                <div class="form-group">
-                    <label for="login-password">Password</label>
-                    <input type="password" id="login-password" name="password" required placeholder="Enter your password">
-                </div>
-                <button type="submit" class="btn btn-primary btn-block">Login</button>
-                <p class="auth-switch">Don't have an account? <a href="#" id="show-register">Register</a></p>
-            </form>
-
-            <form id="register-form" class="auth-form" hidden>
-                <h2>Create Account</h2>
-                <div class="form-group">
-                    <label for="reg-fullname">Full Name</label>
-                    <input type="text" id="reg-fullname" name="fullName" required placeholder="Enter your full name">
-                </div>
-                <div class="form-group">
-                    <label for="reg-email">Email</label>
-                    <input type="email" id="reg-email" name="email" required placeholder="Enter your email">
-                </div>
-                <div class="form-group">
-                    <label for="reg-phone">Phone Number</label>
-                    <input type="tel" id="reg-phone" name="phone" required placeholder="Enter your phone number">
-                </div>
-                <div class="form-group">
-                    <label for="reg-idnumber">ID Number</label>
-                    <input type="text" id="reg-idnumber" name="idNumber" required placeholder="Enter your ID number">
-                </div>
-                <div class="form-group">
-                    <label for="reg-address">Address</label>
-                    <input type="text" id="reg-address" name="address" required placeholder="Enter your address">
-                </div>
-                <div class="form-group">
-                    <label for="reg-emergency">Emergency Contact</label>
-                    <input type="text" id="reg-emergency" name="emergencyContact" required placeholder="Emergency contact name & number">
-                </div>
-                <div class="form-group">
-                    <label for="reg-password">Password</label>
-                    <input type="password" id="reg-password" name="password" required placeholder="Create a password">
-                </div>
-                <div class="form-group">
-                    <label for="reg-role">Role</label>
-                    <select id="reg-role" name="role" required>
-                        <option value="citizen">Citizen</option>
-                        <option value="detective">Detective</option>
-                    </select>
-                </div>
-                <button type="submit" class="btn btn-primary btn-block">Register</button>
-                <p class="auth-switch">Already have an account? <a href="#" id="show-login">Login</a></p>
-            </form>
-        </div>
-    </section>
-
-    <!-- App Container -->
-    <div id="app-container" hidden>
-
-        <!-- Sidebar -->
-        <aside id="sidebar">
-            <div class="sidebar-logo">
-                <svg width="36" height="36" viewBox="0 0 100 100"><path d="M50 5 L90 20 V50 C90 75 70 95 50 98 C30 95 10 75 10 50 V20 Z" fill="#1a1a2e" stroke="#e94560" stroke-width="4"/><path d="M40 50 L48 58 L62 42" fill="none" stroke="#e94560" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span class="logo-text">MERCY</span>
-            </div>
-            <nav class="sidebar-nav">
-                <a href="#" id="nav-dashboard" class="nav-link active" data-section="dashboard">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-                    <span>Dashboard</span>
-                </a>
-                <a href="#" id="nav-report" class="nav-link" data-section="report">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                    <span>Report Crime</span>
-                </a>
-                <a href="#" id="nav-record" class="nav-link" data-section="record">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                    <span>Record Evidence</span>
-                </a>
-                <a href="#" id="nav-cases" class="nav-link" data-section="cases">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
-                    <span>My Cases</span>
-                </a>
-                <a href="#" id="nav-ai" class="nav-link detective-only" data-section="ai">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 017 7c0 2.38-1.19 4.47-3 5.74V17a2 2 0 01-2 2h-4a2 2 0 01-2-2v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 017-7z"/><line x1="9" y1="21" x2="15" y2="21"/><line x1="10" y1="24" x2="14" y2="24"/></svg>
-                    <span>AI Investigator</span>
-                </a>
-                <a href="#" id="nav-users" class="nav-link detective-only" data-section="users">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-                    <span>Users</span>
-                </a>
-                <a href="#" id="nav-activity" class="nav-link" data-section="activity">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                    <span>Activity</span>
-                </a>
-                <a href="#" id="nav-profile" class="nav-link" data-section="profile">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    <span>Profile</span>
-                </a>
-            </nav>
-            <button id="btn-logout" class="btn btn-logout">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                <span>Logout</span>
-            </button>
-        </aside>
-
-        <!-- Mobile Header -->
-        <header id="mobile-header">
-            <button id="btn-hamburger" class="hamburger-btn" aria-label="Toggle menu">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-            </button>
-            <h1 class="mobile-title">MERCY</h1>
-        </header>
-
-        <!-- Main Content -->
-        <main id="main-content">
-
-            <!-- Dashboard Section -->
-            <section id="section-dashboard" class="content-section">
-                <h2 class="section-title">Dashboard</h2>
-                <div id="dashboard-stats" class="stats-grid"></div>
-                <div id="dashboard-recent" class="panel">
-                    <h3>Recent Activity</h3>
-                    <div class="panel-body"></div>
-                </div>
-            </section>
-
-            <!-- Report Crime Section -->
-            <section id="section-report" class="content-section" hidden>
-                <h2 class="section-title">Report a Crime</h2>
-                <div class="crime-type-grid">
-                    <button class="crime-type-btn" data-type="theft">Theft</button>
-                    <button class="crime-type-btn" data-type="assault">Assault</button>
-                    <button class="crime-type-btn" data-type="burglary">Burglary</button>
-                    <button class="crime-type-btn" data-type="vandalism">Vandalism</button>
-                    <button class="crime-type-btn" data-type="fraud">Fraud</button>
-                    <button class="crime-type-btn" data-type="robbery">Robbery</button>
-                    <button class="crime-type-btn" data-type="cybercrime">Cybercrime</button>
-                    <button class="crime-type-btn" data-type="other">Other</button>
-                </div>
-                <form id="report-form" class="form-card">
-                    <div class="form-group">
-                        <label for="report-title">Title</label>
-                        <input type="text" id="report-title" name="title" required placeholder="Brief title of the incident">
-                    </div>
-                    <div class="form-group">
-                        <label for="report-description">Description</label>
-                        <textarea id="report-description" name="description" rows="5" required placeholder="Describe the incident in detail..."></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label for="report-location">Location Name</label>
-                        <input type="text" id="report-location" name="locationName" required placeholder="e.g. 123 Main St, Downtown">
-                    </div>
-                    <div class="form-group">
-                        <label>Priority Level</label>
-                        <div class="priority-selector">
-                            <label class="radio-label">
-                                <input type="radio" name="priority" value="low"> Low
-                            </label>
-                            <label class="radio-label">
-                                <input type="radio" name="priority" value="medium" checked> Medium
-                            </label>
-                            <label class="radio-label">
-                                <input type="radio" name="priority" value="high"> High
-                            </label>
-                            <label class="radio-label">
-                                <input type="radio" name="priority" value="critical"> Critical
-                            </label>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label>GPS Coordinates</label>
-                        <div class="gps-row">
-                            <button type="button" id="report-gps-btn" class="btn btn-secondary">Capture Location</button>
-                            <span id="report-gps-display" class="gps-display">Lat: ---, Lng: ---</span>
-                        </div>
-                        <input type="hidden" id="report-lat" name="latitude">
-                        <input type="hidden" id="report-lng" name="longitude">
-                    </div>
-                    <button type="submit" class="btn btn-primary">Submit Report</button>
-                </form>
-            </section>
-
-            <!-- Record Evidence Section -->
-            <section id="section-record" class="content-section" hidden>
-                <h2 class="section-title">Record Evidence</h2>
-                <div class="form-card">
-                    <div class="form-group">
-                        <label for="evidence-case">Select Case</label>
-                        <select id="evidence-case" name="caseId" required>
-                            <option value="">-- Choose a case --</option>
-                        </select>
-                    </div>
-
-                    <div class="evidence-recording-area">
-                        <div class="video-area">
-                            <label>Video Recording</label>
-                            <div class="video-preview-wrapper">
-                                <video id="evidence-video-preview" class="video-preview" autoplay muted playsinline></video>
-                                <div id="video-placeholder" class="media-placeholder">
-                                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-                                    <span>No video feed</span>
-                                </div>
-                            </div>
-                            <button type="button" id="btn-start-video" class="btn btn-secondary">Start Video</button>
-                        </div>
-                        <div class="audio-area">
-                            <label>Audio Recording</label>
-                            <div class="audio-preview-wrapper">
-                                <audio id="evidence-audio-preview" class="audio-preview" controls></audio>
-                                <div id="audio-placeholder" class="media-placeholder">
-                                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                                    <span>No audio recording</span>
-                                </div>
-                            </div>
-                            <button type="button" id="btn-start-audio" class="btn btn-secondary">Start Audio</button>
-                        </div>
-                    </div>
-
-                    <div class="evidence-actions">
-                        <label class="btn btn-secondary file-input-label">
-                            Take Photo
-                            <input type="file" id="evidence-photo-input" accept="image/*" capture="environment" hidden>
-                        </label>
-                        <label class="btn btn-secondary file-input-label">
-                            Upload Document
-                            <input type="file" id="evidence-doc-input" accept=".pdf,.doc,.docx,.txt" hidden>
-                        </label>
-                    </div>
-
-                    <div class="recording-controls">
-                        <span id="recording-timer" class="recording-timer">00:00</span>
-                        <span id="recording-indicator" class="recording-indicator" hidden>
-                            <span class="pulse-dot"></span> REC
-                        </span>
-                        <button type="button" id="btn-stop-recording" class="btn btn-danger" hidden>Stop Recording</button>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="evidence-description">Description</label>
-                        <textarea id="evidence-description" name="description" rows="4" placeholder="Describe the evidence..."></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label>GPS Coordinates</label>
-                        <div class="gps-row">
-                            <button type="button" id="evidence-gps-btn" class="btn btn-secondary">Capture Location</button>
-                            <span id="evidence-gps-display" class="gps-display">Lat: ---, Lng: ---</span>
-                        </div>
-                        <input type="hidden" id="evidence-lat" name="latitude">
-                        <input type="hidden" id="evidence-lng" name="longitude">
-                    </div>
-                    <div class="form-group">
-                        <label for="evidence-tags">Tags</label>
-                        <input type="text" id="evidence-tags" name="tags" placeholder="e.g. suspect, vehicle, night (comma separated)">
-                    </div>
-                    <button type="button" id="btn-submit-evidence" class="btn btn-primary">Submit Evidence</button>
-                </div>
-            </section>
-
-            <!-- My Cases Section -->
-            <section id="section-cases" class="content-section" hidden>
-                <h2 class="section-title">My Cases</h2>
-                <div class="filter-bar">
-                    <button class="filter-btn active" data-filter="all">All</button>
-                    <button class="filter-btn" data-filter="open">Open</button>
-                    <button class="filter-btn" data-filter="investigating">Investigating</button>
-                    <button class="filter-btn" data-filter="solved">Solved</button>
-                    <button class="filter-btn" data-filter="closed">Closed</button>
-                </div>
-                <div id="cases-list" class="cases-list"></div>
-            </section>
-
-            <!-- AI Investigator Section -->
-            <section id="section-ai" class="content-section detective-only" hidden>
-                <h2 class="section-title">AI Investigator</h2>
-                <div class="form-card">
-                    <div class="ai-search-form">
-                        <div class="form-group">
-                            <label for="ai-search-text">Search</label>
-                            <input type="text" id="ai-search-text" name="searchText" placeholder="Search cases, evidence, suspects...">
-                        </div>
-                        <div class="form-group">
-                            <label for="ai-crime-type">Crime Type</label>
-                            <select id="ai-crime-type" name="crimeType">
-                                <option value="">All Types</option>
-                                <option value="theft">Theft</option>
-                                <option value="assault">Assault</option>
-                                <option value="burglary">Burglary</option>
-                                <option value="vandalism">Vandalism</option>
-                                <option value="fraud">Fraud</option>
-                                <option value="robbery">Robbery</option>
-                                <option value="cybercrime">Cybercrime</option>
-                                <option value="other">Other</option>
-                            </select>
-                        </div>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="ai-date-from">Date From</label>
-                                <input type="date" id="ai-date-from" name="dateFrom">
-                            </div>
-                            <div class="form-group">
-                                <label for="ai-date-to">Date To</label>
-                                <input type="date" id="ai-date-to" name="dateTo">
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="ai-status">Status</label>
-                            <select id="ai-status" name="status">
-                                <option value="">All Statuses</option>
-                                <option value="open">Open</option>
-                                <option value="investigating">Investigating</option>
-                                <option value="solved">Solved</option>
-                                <option value="closed">Closed</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="ai-location">Location</label>
-                            <input type="text" id="ai-location" name="location" placeholder="Filter by location...">
-                        </div>
-                        <div class="form-group">
-                            <label for="ai-keywords">Keywords</label>
-                            <input type="text" id="ai-keywords" name="keywords" placeholder="e.g. blue car, mask, 10pm">
-                        </div>
-                        <button type="button" id="btn-ai-search" class="btn btn-primary">Search</button>
-                    </div>
-                </div>
-                <div id="ai-results" class="ai-results"></div>
-            </section>
-
-            <!-- Registered Users Section -->
-            <section id="section-users" class="content-section detective-only" hidden>
-                <h2 class="section-title">Registered Users</h2>
-                <div class="form-group">
-                    <input type="text" id="users-search" placeholder="Search users by name, email, or ID...">
-                </div>
-                <div class="table-wrapper">
-                    <table id="users-table">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Phone</th>
-                                <th>Role</th>
-                                <th>Joined</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
-            </section>
-
-            <!-- Activity Log Section -->
-            <section id="section-activity" class="content-section" hidden>
-                <h2 class="section-title">Activity Log</h2>
-                <div id="activity-timeline" class="activity-timeline"></div>
-            </section>
-
-            <!-- Profile Section -->
-            <section id="section-profile" class="content-section" hidden>
-                <h2 class="section-title">My Profile</h2>
-                <div class="profile-container">
-                    <div id="profile-info" class="profile-info panel"></div>
-                    <div id="profile-edit" class="form-card">
-                        <h3>Edit Profile</h3>
-                        <form id="profile-form">
-                            <div class="form-group">
-                                <label for="profile-fullname">Full Name</label>
-                                <input type="text" id="profile-fullname" name="fullName">
-                            </div>
-                            <div class="form-group">
-                                <label for="profile-phone">Phone</label>
-                                <input type="tel" id="profile-phone" name="phone">
-                            </div>
-                            <div class="form-group">
-                                <label for="profile-address">Address</label>
-                                <input type="text" id="profile-address" name="address">
-                            </div>
-                            <div class="form-group">
-                                <label for="profile-emergency">Emergency Contact</label>
-                                <input type="text" id="profile-emergency" name="emergencyContact">
-                            </div>
-                            <button type="submit" class="btn btn-primary">Save Changes</button>
-                        </form>
-                    </div>
-                </div>
-            </section>
-
-        </main>
+<!-- ===== AUTH ===== -->
+<div id="auth-section" class="auth-section">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <svg width="56" height="56" viewBox="0 0 100 100"><path d="M50 5 L90 20 V50 C90 75 70 95 50 98 C30 95 10 75 10 50 V20 Z" fill="#1a1a2e" stroke="#e94560" stroke-width="4"/><path d="M40 50 L48 58 L62 42" fill="none" stroke="#e94560" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h1>MERCY</h1>
+      <p>Mobile Evidence Recording &amp; Crime Yielding</p>
     </div>
-
-    <!-- Evidence Viewer Modal -->
-    <div id="evidence-modal" class="modal" hidden>
-        <div class="modal-overlay"></div>
-        <div class="modal-content">
-            <button class="modal-close" id="btn-close-modal">&times;</button>
-            <div class="modal-media">
-                <video id="modal-video" class="modal-video" controls style="display:none;"></video>
-                <audio id="modal-audio" class="modal-audio" controls style="display:none;"></audio>
-                <img id="modal-image" class="modal-image" style="display:none;" alt="Evidence image">
-            </div>
-            <div class="modal-info">
-                <p id="modal-description" class="modal-description"></p>
-                <div class="modal-meta">
-                    <span id="modal-date" class="meta-item"><strong>Date:</strong> <span></span></span>
-                    <span id="modal-location" class="meta-item"><strong>Location:</strong> <span></span></span>
-                    <span id="modal-reporter" class="meta-item"><strong>Reporter:</strong> <span></span></span>
-                </div>
-            </div>
-        </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login">Login</button>
+      <button class="auth-tab" id="tab-register">Register</button>
     </div>
+    <form id="login-form" class="auth-form active">
+      <div class="fg"><label>Email</label><input type="email" id="login-email" required placeholder="admin@mercy.gov"></div>
+      <div class="fg"><label>Password</label><input type="password" id="login-password" required placeholder="Password"></div>
+      <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+    </form>
+    <div style="background:rgba(233,69,96,0.1);border:1px solid rgba(233,69,96,0.3);border-radius:8px;padding:0.6rem;margin-top:1rem;font-size:0.75rem;color:var(--txt2);text-align:center;line-height:1.4">
+      <strong style="color:var(--red)">Community Platform</strong> — Not affiliated with SAPS or any government agency. For emergencies call <strong>10111</strong>.
+    </div>
+    <form id="register-form" class="auth-form">
+      <div class="fg"><label>Full Name</label><input type="text" id="reg-fullname" required placeholder="Your full name (or alias)"></div>
+      <div class="fg"><label>Email</label><input type="email" id="reg-email" required placeholder="you@email.com"></div>
+      <div class="fg"><label>Phone</label><input type="tel" id="reg-phone" placeholder="082 000 0000 (optional)"></div>
+      <div class="fg"><label>Emergency Contact</label><input type="text" id="reg-emergency" placeholder="Name & phone (optional)"></div>
+      <div class="fg"><label>Password</label><input type="password" id="reg-password" required placeholder="Create password"></div>
+      <div class="fg"><label>Role</label><select id="reg-role"><option value="citizen">Citizen</option><option value="detective">Detective</option></select></div>
+      <div style="background:rgba(233,69,96,0.1);border:1px solid rgba(233,69,96,0.3);border-radius:8px;padding:0.75rem;margin:0.5rem 0 1rem;font-size:0.82rem;color:var(--txt2);line-height:1.5">
+        <strong style="color:var(--red)">⚠ Community Platform</strong><br>
+        MERCY is an independent community platform and is <strong>not affiliated with SAPS, the South African Police Service, or any government law enforcement agency</strong>. Reports submitted here do not constitute official police reports. For emergencies, always call <strong style="color:var(--txt)">10111</strong>.
+      </div>
+      <div class="fg" style="display:flex;align-items:flex-start;gap:0.5rem">
+        <input type="checkbox" id="reg-consent" required style="margin-top:0.3rem;width:auto;flex-shrink:0">
+        <label for="reg-consent" style="font-size:0.85rem;color:var(--txt2);line-height:1.4">I consent to the collection and processing of my personal information as described in the <a href="javascript:void(0)" onclick="openPrivacy()" style="color:var(--red);text-decoration:underline">Privacy Policy</a> in accordance with POPIA. I understand I can request deletion of my data at any time.</label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+    </form>
+  </div>
+</div>
 
-    <!-- Toast Container -->
-    <div id="toast-container"></div>
+<!-- ===== APP ===== -->
+<div id="app-container" class="app-container hidden">
 
-    <!-- Scripts -->
-    <script src="/js/auth.js"></script>
-    <script src="/js/app.js"></script>
-    <script src="/js/chat.js"></script>
+  <!-- SIDEBAR -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sb-logo"><svg width="32" height="32" viewBox="0 0 100 100"><path d="M50 5 L90 20 V50 C90 75 70 95 50 98 C30 95 10 75 10 50 V20 Z" fill="#1a1a2e" stroke="#e94560" stroke-width="4"/><path d="M40 50 L48 58 L62 42" fill="none" stroke="#e94560" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>MERCY</span></div>
+    <nav class="sb-nav">
+      <a class="sb-link active" data-section="dashboard">Dashboard</a>
+      <a class="sb-link" data-section="report">Report Crime</a>
+      <a class="sb-link" data-section="record">Record Evidence</a>
+      <a class="sb-link" data-section="cases">My Cases</a>
+      <a class="sb-link det-only" data-section="ai">AI Investigator</a>
+      <a class="sb-link det-only" data-section="users">Users</a>
+      <a class="sb-link" data-section="activity">Activity</a>
+      <a class="sb-link" data-section="profile">Profile</a>
+    </nav>
+    <button id="btn-logout" class="btn btn-danger btn-sm" style="margin:1rem">Logout</button>
+  </aside>
+
+  <!-- MOBILE -->
+  <div class="mobile-bar"><button id="hamburger">☰</button><span>MERCY</span></div>
+
+  <!-- CONTENT -->
+  <div class="content">
+    <div id="sec-dashboard" class="sec"></div>
+    <div id="sec-report" class="sec hidden"></div>
+    <div id="sec-record" class="sec hidden"></div>
+    <div id="sec-cases" class="sec hidden"></div>
+    <div id="sec-ai" class="sec det-only hidden"></div>
+    <div id="sec-users" class="sec det-only hidden"></div>
+    <div id="sec-activity" class="sec hidden"></div>
+    <div id="sec-profile" class="sec hidden"></div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal hidden"><div class="modal-bg" id="modal-bg"></div><div class="modal-box"><button class="modal-x" id="modal-x">&times;</button><div id="modal-body"></div></div></div>
+
+<!-- PRIVACY POLICY MODAL -->
+<div id="privacy-modal" class="modal hidden" style="z-index:1001">
+  <div class="modal-bg" onclick="closePrivacy()"></div>
+  <div class="modal-box" style="max-width:700px;max-height:80vh;overflow-y:auto;padding:2rem">
+    <button class="modal-x" onclick="closePrivacy()">&times;</button>
+    <h2 style="font-family:Oswald;color:var(--red);margin-bottom:1rem">Privacy Policy</h2>
+    <p style="font-size:0.8rem;color:var(--txt2);margin-bottom:1rem">Last updated: July 2026 | Compliant with the Protection of Personal Information Act (POPIA), Act 4 of 2013, South Africa</p>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">1. Information We Collect</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">When you register and use MERCY, we collect:</p>
+    <ul style="color:var(--txt2);font-size:0.9rem;line-height:1.6;padding-left:1.5rem">
+      <li>Full name, email address, phone number</li>
+      <li>South African ID number</li>
+      <li>Physical address and emergency contact details</li>
+      <li>GPS location data (when you choose to capture it)</li>
+      <li>Video, audio, photo, and document evidence you submit</li>
+      <li>Crime reports and case information you provide</li>
+      <li>Usage data (login times, activity logs)</li>
+    </ul>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">2. Purpose of Processing</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">Your personal information is processed for:</p>
+    <ul style="color:var(--txt2);font-size:0.9rem;line-height:1.6;padding-left:1.5rem">
+      <li>Crime reporting and evidence management</li>
+      <li>Communication regarding your reports</li>
+      <li>Investigation and case management by authorised detectives</li>
+      <li>Platform security and improvement</li>
+    </ul>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">3. Legal Basis for Processing</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">We process your data based on your <strong style="color:var(--txt)">explicit consent</strong> given at registration, and where necessary for the establishment, exercise, or defence of legal claims related to crime reporting.</p>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">4. Data Security</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">We implement appropriate technical and organisational measures to protect your personal information against unauthorised access, alteration, disclosure, or destruction. Passwords are encrypted using bcrypt.</p>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">5. Data Sharing</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">Your information is shared only with:</p>
+    <ul style="color:var(--txt2);font-size:0.9rem;line-height:1.6;padding-left:1.5rem">
+      <li>Authorised detectives on the platform for investigation purposes</li>
+      <li>Law enforcement agencies when required by law</li>
+    </ul>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">We do not sell, rent, or share your data with third parties for marketing purposes.</p>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">6. Cross-Border Transfers</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">Data may be stored on servers outside South Africa (e.g., Render US servers). We ensure adequate protection is in place for cross-border transfers as required by POPIA.</p>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">7. Your Rights Under POPIA</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">You have the right to:</p>
+    <ul style="color:var(--txt2);font-size:0.9rem;line-height:1.6;padding-left:1.5rem">
+      <li><strong style="color:var(--txt)">Access</strong> — Request a copy of all personal data we hold about you</li>
+      <li><strong style="color:var(--txt)">Correction</strong> — Request correction of inaccurate data</li>
+      <li><strong style="color:var(--txt)">Deletion</strong> — Request deletion of your personal data and account</li>
+      <li><strong style="color:var(--txt)">Objection</strong> — Object to the processing of your data</li>
+      <li><strong style="color:var(--txt)">Complaint</strong> — Lodge a complaint with the Information Regulator</li>
+    </ul>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">8. Data Retention</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">We retain your data for as long as your account is active or as needed for investigation purposes. When you delete your account, your personal data is permanently removed.</p>
+
+    <h3 style="color:var(--txt);margin:1rem 0 0.5rem">9. Contact</h3>
+    <p style="color:var(--txt2);font-size:0.9rem;line-height:1.6">For any privacy-related requests, contact us through the platform or email the Information Officer.</p>
+
+    <button onclick="closePrivacy()" class="btn btn-primary" style="margin-top:1.5rem;width:100%">I Understand</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toasts"></div>
+
+<script>
+function openPrivacy() { document.getElementById('privacy-modal').classList.remove('hidden'); }
+function closePrivacy() { document.getElementById('privacy-modal').classList.add('hidden'); }
+</script>
+<script src="/js/app.js"></script>
 </body>
 </html>

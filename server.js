@@ -124,13 +124,14 @@ async function ensureAdminAccount() {
       password: hashedPassword,
       fullName: 'Mercy Administrator',
       phone: '',
-      idNumber: '',
       role: 'detective',
       avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=mercy-admin',
       createdAt: new Date().toISOString(),
       isActive: true,
-      address: '',
-      emergencyContact: ''
+      emergencyContact: '',
+      consent: true,
+      consentDate: new Date().toISOString(),
+      dataRetentionConsent: true
     };
     db.users.push(adminUser);
     writeDB(db);
@@ -167,9 +168,12 @@ wss.on('connection', (ws, req) => {
 // ===== AUTH ROUTES =====
 
 app.post('/api/auth/register', async (req, res) => {
-  const { email, password, fullName, phone, idNumber, role, address, emergencyContact } = req.body;
+  const { email, password, fullName, phone, role, emergencyContact, consent } = req.body;
   if (!email || !password || !fullName) {
     return res.status(400).json({ error: 'Email, password, and full name are required' });
+  }
+  if (!consent) {
+    return res.status(400).json({ error: 'You must consent to the Privacy Policy and data processing under POPIA to register' });
   }
   const userRole = (role === 'detective') ? 'detective' : 'citizen';
   const db = readDB();
@@ -183,16 +187,17 @@ app.post('/api/auth/register', async (req, res) => {
     password: hashedPassword,
     fullName,
     phone: phone || '',
-    idNumber: idNumber || '',
     role: userRole,
     avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(email)}`,
     createdAt: new Date().toISOString(),
     isActive: true,
-    address: address || '',
-    emergencyContact: emergencyContact || ''
+    emergencyContact: emergencyContact || '',
+    consent: true,
+    consentDate: new Date().toISOString(),
+    dataRetentionConsent: true
   };
   db.users.push(user);
-  logActivity(db, user.id, 'user_registered', `${user.fullName} registered as ${user.role}`);
+  logActivity(db, user.id, 'user_registered', `${user.fullName} registered as ${user.role} (POPIA consent given)`);
   writeDB(db);
   const token = uuidv4();
   sessions[token] = { id: user.id, email: user.email, role: user.role };
@@ -231,6 +236,91 @@ app.post('/api/auth/logout', (req, res) => {
     delete sessions[token];
   }
   res.json({ success: true });
+});
+
+// ===== POPIA ROUTES =====
+
+app.put('/api/auth/me', authMiddleware, async (req, res) => {
+  const db = readDB();
+  const user = db.users.find(u => u.id === req.user.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const { fullName, phone, address, emergencyContact } = req.body;
+  if (fullName) user.fullName = fullName;
+  if (phone !== undefined) user.phone = phone;
+  if (address !== undefined) user.address = address;
+  if (emergencyContact !== undefined) user.emergencyContact = emergencyContact;
+  user.updatedAt = new Date().toISOString();
+  logActivity(db, user.id, 'profile_updated', 'Profile updated');
+  writeDB(db);
+  res.json(sanitizeUser(user));
+});
+
+app.get('/api/auth/export-data', authMiddleware, (req, res) => {
+  const db = readDB();
+  const user = db.users.find(u => u.id === req.user.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const userCases = db.cases.filter(c => c.reporterId === user.id);
+  const userEvidence = db.evidence.filter(e => e.userId === user.id);
+  const userActivity = db.activityLog.filter(l => l.userId === user.id);
+  const exportData = {
+    exportDate: new Date().toISOString(),
+    personalInformation: {
+      fullName: user.fullName,
+      email: user.email,
+      phone: user.phone,
+      emergencyContact: user.emergencyContact,
+      role: user.role,
+      accountCreated: user.createdAt,
+      consentGiven: user.consent,
+      consentDate: user.consentDate
+    },
+    cases: userCases,
+    evidence: userEvidence,
+    activityLog: userActivity,
+    dataProcessingInfo: {
+      purpose: 'Crime reporting, evidence management, and investigation',
+      legalBasis: 'Consent under POPIA',
+      retentionPeriod: 'Until account deletion or as required for active investigations',
+      crossBorderTransfer: 'Data may be stored on servers outside South Africa (Render US servers)'
+    }
+  };
+  logActivity(db, user.id, 'data_exported', 'User requested full data export under POPIA');
+  writeDB(db);
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Content-Disposition', `attachment; filename="mercy-data-export-${user.id.slice(0, 8)}.json"`);
+  res.json(exportData);
+});
+
+app.delete('/api/auth/delete-account', authMiddleware, async (req, res) => {
+  const { password } = req.body;
+  if (!password) return res.status(400).json({ error: 'Password confirmation is required to delete your account' });
+  const db = readDB();
+  const userIndex = db.users.findIndex(u => u.id === req.user.id);
+  if (userIndex === -1) return res.status(404).json({ error: 'User not found' });
+  const user = db.users[userIndex];
+  const valid = await bcrypt.compare(password, user.password);
+  if (!valid) return res.status(401).json({ error: 'Incorrect password' });
+  const userId = user.id;
+  const userName = user.fullName;
+  // Delete user's evidence files
+  const userEvidence = db.evidence.filter(e => e.userId === userId);
+  userEvidence.forEach(e => {
+    if (e.fileUrl) {
+      const filePath = path.join(__dirname, e.fileUrl);
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    }
+  });
+  // Delete data
+  db.users.splice(userIndex, 1);
+  db.evidence = db.evidence.filter(e => e.userId !== userId);
+  db.cases = db.cases.filter(c => c.reporterId !== userId && c.assignedDetectiveId !== userId);
+  db.activityLog = db.activityLog.filter(l => l.userId !== userId);
+  db.aiSearchHistory = db.aiSearchHistory.filter(s => s.userId !== userId);
+  writeDB(db);
+  // Invalidate session
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  if (token && sessions[token]) delete sessions[token];
+  res.json({ success: true, message: `Account for ${userName} has been permanently deleted under POPIA right to erasure` });
 });
 
 // ===== CASE ROUTES =====
@@ -708,12 +798,10 @@ app.get('/api/users/registered', detectiveMiddleware, (req, res) => {
     email: u.email,
     fullName: u.fullName,
     phone: u.phone,
-    idNumber: u.idNumber,
     role: u.role,
     avatar: u.avatar,
     createdAt: u.createdAt,
     isActive: u.isActive,
-    address: u.address,
     emergencyContact: u.emergencyContact
   })).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   res.json(users);

@@ -1,0 +1,8 @@
+{
+  "appId": "com.mercy.app",
+  "appName": "MERCY",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  }
+}

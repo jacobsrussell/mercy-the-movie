@@ -1,179 +1,127 @@
 let authToken = localStorage.getItem('mercy_token') || null;
 
 document.addEventListener('DOMContentLoaded', () => {
-  checkAuth();
   initLoginForm();
   initRegisterForm();
+  checkAuth();
 });
 
 function initLoginForm() {
-  const form = document.getElementById('loginForm');
+  const form = document.getElementById('login-form');
   if (!form) return;
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = form.querySelector('#loginEmail').value.trim();
-    const password = form.querySelector('#loginPassword').value;
-
-    if (!validateEmail(email)) {
-      showToast('Please enter a valid email address', 'error');
-      return;
-    }
-    if (!password) {
-      showToast('Please enter your password', 'error');
-      return;
-    }
-
-    const submitBtn = form.querySelector('button[type="submit"]');
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Logging in...';
-
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.textContent = 'Signing in...';
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
-
       const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || 'Login failed');
-      }
-
+      if (!res.ok) throw new Error(data.message || 'Login failed');
       authToken = data.token;
       localStorage.setItem('mercy_token', authToken);
       currentUser = data.user;
-
       showToast('Login successful!', 'success');
       showApp();
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Login';
+      btn.disabled = false;
+      btn.textContent = 'Login';
     }
   });
 }
 
 function initRegisterForm() {
-  const form = document.getElementById('registerForm');
+  const form = document.getElementById('register-form');
   if (!form) return;
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const name = form.querySelector('#registerName').value.trim();
-    const email = form.querySelector('#registerEmail').value.trim();
-    const password = form.querySelector('#registerPassword').value;
-    const confirmPassword = form.querySelector('#registerConfirmPassword').value;
-    const phone = form.querySelector('#registerPhone').value.trim();
-    const role = form.querySelector('#registerRole').value;
-
-    if (!name || name.length < 2) {
-      showToast('Name must be at least 2 characters', 'error');
-      return;
-    }
-    if (!validateEmail(email)) {
-      showToast('Please enter a valid email address', 'error');
-      return;
-    }
-    if (password.length < 6) {
-      showToast('Password must be at least 6 characters', 'error');
-      return;
-    }
-    if (password !== confirmPassword) {
-      showToast('Passwords do not match', 'error');
-      return;
-    }
-
-    const submitBtn = form.querySelector('button[type="submit"]');
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Registering...';
-
+    const payload = {
+      fullName: document.getElementById('reg-fullname').value.trim(),
+      email: document.getElementById('reg-email').value.trim(),
+      phone: document.getElementById('reg-phone').value.trim(),
+      idNumber: document.getElementById('reg-idnumber').value.trim(),
+      address: document.getElementById('reg-address').value.trim(),
+      emergencyContact: document.getElementById('reg-emergency').value.trim(),
+      password: document.getElementById('reg-password').value,
+      role: document.getElementById('reg-role').value
+    };
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.textContent = 'Creating account...';
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, phone, role })
+        body: JSON.stringify(payload)
       });
-
       const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || 'Registration failed');
-      }
-
+      if (!res.ok) throw new Error(data.message || 'Registration failed');
       authToken = data.token;
       localStorage.setItem('mercy_token', authToken);
       currentUser = data.user;
-
-      showToast('Registration successful! Welcome to Mercy the Movie.', 'success');
+      showToast('Account created! Welcome.', 'success');
       showApp();
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Register';
+      btn.disabled = false;
+      btn.textContent = 'Register';
     }
+  });
+
+  document.getElementById('show-register')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('login-form').hidden = true;
+    document.getElementById('register-form').hidden = false;
+  });
+
+  document.getElementById('show-login')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('register-form').hidden = true;
+    document.getElementById('login-form').hidden = false;
   });
 }
 
 async function checkAuth() {
-  if (!authToken) {
-    showLogin();
-    return;
-  }
-
+  if (!authToken) return showLogin();
   try {
     const res = await fetch('/api/auth/me', {
       headers: { 'Authorization': `Bearer ${authToken}` }
     });
-
-    if (!res.ok) {
-      throw new Error('Session expired');
-    }
-
+    if (!res.ok) throw new Error();
     const data = await res.json();
     currentUser = data.user;
     showApp();
-  } catch (err) {
+  } catch {
     authToken = null;
     localStorage.removeItem('mercy_token');
-    currentUser = null;
     showLogin();
   }
 }
 
-function showApp() {
-  const authSection = document.getElementById('authSection');
-  const mainApp = document.getElementById('mainApp');
-
-  if (authSection) authSection.classList.add('hidden');
-  if (mainApp) mainApp.classList.remove('hidden');
-
-  requireDetective();
-  if (typeof loadDashboard === 'function') loadDashboard();
-}
-
 function showLogin() {
-  const authSection = document.getElementById('authSection');
-  const mainApp = document.getElementById('mainApp');
-
-  if (authSection) authSection.classList.remove('hidden');
-  if (mainApp) mainApp.classList.add('hidden');
-
-  currentUser = null;
+  document.getElementById('auth-section').hidden = false;
+  document.getElementById('app-container').hidden = true;
 }
 
-function logout() {
-  authToken = null;
-  currentUser = null;
-  localStorage.removeItem('mercy_token');
-  showLogin();
-  showToast('Logged out successfully', 'success');
+function showApp() {
+  document.getElementById('auth-section').hidden = true;
+  document.getElementById('app-container').hidden = false;
+  if (typeof initDashboard === 'function') initDashboard();
+  applyRolePermissions();
 }
 
-function validateEmail(email) {
-  const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return re.test(email);
+function applyRolePermissions() {
+  const isDetective = currentUser && currentUser.role === 'detective';
+  document.querySelectorAll('.detective-only').forEach(el => {
+    el.style.display = isDetective ? '' : 'none';
+  });
 }
