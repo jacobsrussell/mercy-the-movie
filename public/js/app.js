@@ -5,7 +5,7 @@ let selectedCrime = 'other';
 function getApiBase() {
   const isNative = window.location.protocol === 'capacitor:';
   if (!isNative) return '';
-  return localStorage.getItem('mercy_api_url') || 'http://10.0.2.2:4000';
+  return localStorage.getItem('mercy_api_url') || 'http://192.168.11.108:4000';
 }
 
 function api(url, opts = {}) {
